@@ -196,11 +196,14 @@ main{flex:1 1 auto;display:flex;min-height:0}
 #measResultsTable tr.sel button.measline{background:#fff}
 #measResultsTable input.swatch{width:22px;height:18px;padding:0;border:1px solid var(--border);border-radius:3px;background:none;cursor:pointer}
 .hblist{min-height:54px;max-height:260px;overflow:auto;resize:vertical;border:1px solid var(--line);border-radius:4px;margin-bottom:6px;cursor:default}
-.hbhead,.hbrow{display:grid;grid-template-columns:16px 3.9em 3.9em 4.6em minmax(0,1fr) 16px;gap:4px;align-items:center;padding:2px 4px;font-family:var(--mono);font-size:10.5px}
-.hbhead{color:var(--ink-mid);font-size:9.5px;text-transform:uppercase;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--paper)}
+.hbhead,.hbrow{display:grid;grid-template-columns:14px 4.6ch 4.6ch 4.6ch minmax(0,1fr) 16px 16px;gap:3px;align-items:center;padding:2px 4px;font-family:var(--mono);font-size:10.5px}
+.hbhead{border-left:3px solid transparent;color:var(--ink-mid);font-size:9.5px;text-transform:uppercase;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--paper)}
 .hbrow{border-bottom:1px solid var(--line);border-left:3px solid transparent;color:var(--ink)}
 .hbrow:hover{background:var(--accent-soft)}
 .hbrow.dim{opacity:.4}
+.hbrow input.hbsw{width:16px;height:14px;padding:0;margin:0;border:1px solid var(--border);box-sizing:border-box;align-self:center}
+.hbrow input.hbsw::-webkit-color-swatch-wrapper{padding:0}
+.hbrow input.hbsw::-webkit-color-swatch{border:0;border-radius:2px}
 .hbrow span,.hbhead span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hbrow .btn.mini{padding:0 3px;line-height:1.3}
 .measempty{padding:8px;color:var(--ink-mid);font-size:11px}
@@ -378,7 +381,7 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
 </head>
 <body>
 <header>
-  <h1>CrystalVista <small class="buildstamp" title="Version: build date and time">(20:47, 04/12/2026)</small></h1>
+  <h1>CrystalVista <small class="buildstamp" title="Version: build date and time">(08:53, 05/12/2026)</small></h1>
   <span id="fileNameBanner"></span>
   <span class="spacer"></span>
   <div class="modeseg" id="modeSeg">
@@ -2993,7 +2996,7 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
     selectionGroups: [], selectionGroupSeq: 0,
     /* Selection & geometry > Measure: the distances, angles and torsion angles kept in the model (each is a kind plus the uids of its atoms, so it
        follows the atoms when they move and is saved with the model); measSet is how they are drawn (see the Measure block). */
-    hbSet: hbDefaults(), hbHidden: {}, hbDeleted: {}, hbCustom: [], hbSeq: 0, showHBondTip: false,
+    hbSet: hbDefaults(), hbHidden: {}, hbDeleted: {}, hbColour: {}, hbCustom: [], hbSeq: 0, showHBondTip: false,
     measurements: [], measureSeq: 0, measureSelId: 0, measureMode: null, measurePick: [], measurePlanePick: [], measureShowLabels: true, measSet: measDefaults(),
     /* what the user has chosen, remembered between sessions (measSet itself may hold a loaded model's own look): see measRemember() */
     measPrefs: measDefaults(), measShowPref: true,
@@ -3858,6 +3861,7 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
   /* every place that used to call renderer.render(scene, activeCam) calls this: the normal render, then (only when the option is on) the capping passes */
   function renderFrame() {
     updateMeasurePointers(); /* a measurement's pointer ends at the edge of its label, which depends on the view */
+    if (state.showLabels && labelGroup && labelGroup.children.length) { activeCam.updateMatrixWorld(true); if (labelSig() !== labelViewSig) repositionLabels(); } /* unfixed labels follow their atoms as the camera moves */
     renderer.render(scene, activeCam);
     var anyCap = false, ci; for (ci = 0; ci < clipCount(); ci++) if (clipCapActive(ci)) anyCap = true;
     if (!anyCap) return;
@@ -4163,35 +4167,110 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
     return true;
   }
   /* ---------------- right-click menu on the model view ----------------
-   * A right press that is released without having moved (more than 3 px) opens a small menu at the pointer with the two image commands of Export > Image
-   * (Copy image to clipboard, Export image (PNG)). A right press that moves is the zoom drag (or the strafe in walk mode) exactly as before: the menu only
+   * A right press that is released without having moved (more than 3 px) opens a menu at the pointer: the two image commands of Export > Image, a Show submenu of tick boxes, and selection commands (enabled only when they apply). A right press that moves is the zoom drag (or the strafe in walk mode) exactly as before: the menu only
    * opens on release, and only when nothing was dragged. The menu closes on a click elsewhere, Esc, a wheel turn, or a resize. */
   var viewMenuEl = null, rightPending = false, rightDownX = 0, rightDownY = 0;
   function closeViewMenu() {
     if (viewMenuEl) { viewMenuEl.remove(); viewMenuEl = null; }
     document.removeEventListener("mousedown", viewMenuOutside, true);
     document.removeEventListener("keydown", viewMenuKey, true);
-    window.removeEventListener("wheel", closeViewMenu, true);
+    window.removeEventListener("wheel", viewMenuWheel, true);
     window.removeEventListener("resize", closeViewMenu);
     window.removeEventListener("blur", closeViewMenu);
   }
+  function viewMenuWheel(e) { if (!(viewMenuEl && viewMenuEl.contains(e.target))) closeViewMenu(); }
   function viewMenuOutside(e) { if (viewMenuEl && !viewMenuEl.contains(e.target)) closeViewMenu(); }
   function viewMenuKey(e) { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeViewMenu(); } }
+  /* Items of the right-click menu's Show submenu: label, state property, id of the real checkbox (or a selector). Clicking the real checkbox keeps one code path
+     (the same handler, preference saving and macro recording as the Display and Style panels). A missing or disabled checkbox disables the item. */
+  var VIEW_MENU_SHOW = [
+    ["Unit cell", "showUnitCell", "#showUnitCellTg"], ["Axis key", "showAxisKey", "#showAxisKeyTg"],
+    ["Hydrogen atoms", "showHydrogens", "#showHTg"], ["Hydrogen bonds", "showHBonds", "input[data-sync-key=showHBonds]"],
+    ["ASU only", "showOnlyAsu", "#showOnlyAsuTg"], ["Atom labels", "showLabels", "#showLabelsTg"],
+    ["Atom properties on hover", "showAtomProps", "#showAtomPropsTg"], ["Bond lengths on hover", "showBondLengths", "#showBondLengthsTg"],
+    ["H-bond geometry on hover", "showHBondTip", "#showHBondTipTg"], ["Coordination polyhedra", "showCoordPolyhedra", "#showCoordPolyTg"],
+    ["L.S. planes", "showLsPlanes", "#showLsPlanesTg"]
+  ];
+  function viewMenuSelCount() { var c = countSelected(); return c.host + c.guest; }
+  function viewMenuHasSymAtoms() { /* a symmetry copy is displayed, and the symmetry information is still there */
+    if (!state.isCif || state.symmetryForgotten) return false;
+    var cp = function (a) { return !(a.opIndex === 0 && a.cellI === 0 && a.cellJ === 0 && a.cellK === 0); };
+    return !!((state.atoms && state.atoms.some(cp)) || (state.guestAtoms && state.guestAtoms.some(cp)));
+  }
+  function viewMenuAnyHidden() {
+    return !!((state.atoms && state.atoms.some(function (a) { return a.hidden; })) || (state.guestAtoms && state.guestAtoms.some(function (a) { return a.hidden; })));
+  }
   function openViewMenu(x, y) {
     closeViewMenu();
     if (!document.getElementById("viewMenuStyle")) {
       var st = document.createElement("style"); st.id = "viewMenuStyle";
-      st.textContent = "#viewContextMenu{position:fixed;z-index:600;min-width:200px;padding:4px;border-radius:6px;background:var(--bg,#FAF6EE);color:var(--ink,#2C2416);border:1px solid var(--border,#CEC3AA);box-shadow:0 3px 12px rgba(0,0,0,.28);font:13px var(--sans,system-ui,sans-serif);user-select:none}" +
-        "#viewContextMenu button{display:block;width:100%;text-align:left;padding:6px 12px;border:0;border-radius:4px;background:transparent;color:inherit;font:inherit;cursor:pointer}" +
-        "#viewContextMenu button:hover,#viewContextMenu button:focus{background:var(--accent-soft,#EEF3FA);outline:none}";
+      st.textContent = "#viewContextMenu,.vmfly{position:fixed;z-index:600;min-width:200px;padding:4px;border-radius:6px;background:var(--bg,#FAF6EE);color:var(--ink,#2C2416);border:1px solid var(--border,#CEC3AA);box-shadow:0 3px 12px rgba(0,0,0,.28);font:13px var(--sans,system-ui,sans-serif);user-select:none}" +
+        "#viewContextMenu button{display:block;width:100%;text-align:left;padding:6px 12px 6px 26px;border:0;border-radius:4px;background:transparent;color:inherit;font:inherit;cursor:pointer;position:relative;white-space:nowrap}" +
+        "#viewContextMenu button:hover:not(:disabled),#viewContextMenu button:focus:not(:disabled){background:var(--accent-soft,#EEF3FA);outline:none}" +
+        "#viewContextMenu button:disabled{opacity:.42;cursor:default}" +
+        "#viewContextMenu button.vmon::before{content:'\\2713';position:absolute;left:8px}" +
+        "#viewContextMenu button.vmparent::after{content:'\\25B8';position:absolute;right:8px}" +
+        "#viewContextMenu .vmsep{height:1px;margin:4px 2px;background:var(--border,#CEC3AA)}" +
+        "#viewContextMenu .vmsub{position:relative}" +
+        ".vmfly{display:none;max-height:70vh;overflow-y:auto}.vmsub.vmopen>.vmfly{display:block}";
       document.head.appendChild(st);
     }
     var m = document.createElement("div"); m.id = "viewContextMenu"; m.setAttribute("role", "menu");
-    [["Copy image to clipboard", copyImageToClipboard], ["Export image (PNG)", exportImage]].forEach(function (it) {
-      var b = document.createElement("button"); b.type = "button"; b.textContent = it[0]; b.setAttribute("role", "menuitem");
-      b.addEventListener("click", function () { closeViewMenu(); it[1](); });
-      m.appendChild(b);
+    function sep(p) { var d = document.createElement("div"); d.className = "vmsep"; (p || m).appendChild(d); }
+    function item(p, label, enabled, fn, keepOpen) {
+      var b = document.createElement("button"); b.type = "button"; b.textContent = label; b.setAttribute("role", "menuitem"); b.disabled = !enabled;
+      b.addEventListener("click", function () { if (!keepOpen) closeViewMenu(); fn(b); });
+      p.appendChild(b); return b;
+    }
+    function submenu(label, enabled, fill) {
+      var w = document.createElement("div"); w.className = "vmsub";
+      var b = document.createElement("button"); b.type = "button"; b.textContent = label; b.className = "vmparent"; b.disabled = !enabled; b.setAttribute("role", "menuitem");
+      var fly = document.createElement("div"); fly.className = "vmfly"; fly.setAttribute("role", "menu");
+      function openIt() {
+        if (!enabled) return;
+        Array.prototype.forEach.call(m.querySelectorAll(".vmsub.vmopen"), function (o) { if (o !== w) o.classList.remove("vmopen"); });
+        w.classList.add("vmopen");
+        var r = b.getBoundingClientRect(), fw = fly.offsetWidth, fh = fly.offsetHeight;
+        var left = r.right + fw + 4 <= window.innerWidth ? r.right - 2 : Math.max(4, r.left - fw + 2);
+        fly.style.left = left + "px"; fly.style.top = Math.max(4, Math.min(r.top - 5, window.innerHeight - fh - 4)) + "px";
+      }
+      w.addEventListener("mouseenter", openIt); w.addEventListener("mouseleave", function () { w.classList.remove("vmopen"); });
+      b.addEventListener("click", function (e) { e.stopPropagation(); if (w.classList.contains("vmopen")) w.classList.remove("vmopen"); else openIt(); });
+      w.appendChild(b); w.appendChild(fly); m.appendChild(w); fill(fly); return w;
+    }
+    var nSel = viewMenuSelCount();
+    submenu("Show", true, function (fly) {
+      VIEW_MENU_SHOW.forEach(function (s) {
+        var cb = document.querySelector(s[2]);
+        var b = item(fly, s[0], !!cb && !cb.disabled && (s[1] !== "showOnlyAsu" || (state.isCif && !state.symmetryForgotten)), function (btn) {
+          var c2 = document.querySelector(s[2]); if (c2 && !c2.disabled) c2.click();
+          btn.classList.toggle("vmon", !!state[s[1]]);
+        }, true);
+        if (state[s[1]]) b.classList.add("vmon");
+      });
     });
+    sep();
+    item(m, "Select all", !!((state.atoms && state.atoms.length) || (state.guestAtoms && state.guestAtoms.length)), function () { selectAllVisible(); recordMacroCommand("SELECT_ALL"); });
+    item(m, "Invert selection", !!((state.atoms && state.atoms.length) || (state.guestAtoms && state.guestAtoms.length)), function () { invertSelection(); });
+    item(m, "Clear atom selection", nSel > 0, function () { clearSelection(); recordMacroCommand("DESELECT_ALL"); });
+    submenu("Change element", nSel > 0, function (fly) {
+      var sel = document.getElementById("reassignEl");
+      if (!sel) return;
+      Array.prototype.forEach.call(sel.options, function (o) {
+        if (o.disabled) { sep(fly); return; }
+        item(fly, o.value, true, function () { reassignSelectedElement(o.value); });
+      });
+    });
+    item(m, "Delete selected atoms", nSel > 0, deleteSelectedAtoms);
+    item(m, "Delete symmetry-generated atoms", viewMenuHasSymAtoms(), deleteSymmetryGeneratedAtoms);
+    item(m, "Move to ASU", nSel > 0 && !state.symmetryForgotten, moveSelectedAtomsToAsu);
+    item(m, "Generate centroid", nSel > 1, generateCentroid);
+    sep();
+    item(m, "Hide selected atoms", nSel > 0, hideSelectedAtoms);
+    item(m, "Unhide all", viewMenuAnyHidden(), unhideAllAtoms);
+    sep();
+    item(m, "Copy image to clipboard", true, copyImageToClipboard);
+    item(m, "Export image (PNG)", true, exportImage);
     m.addEventListener("contextmenu", function (ev) { ev.preventDefault(); });
     document.body.appendChild(m); viewMenuEl = m;
     var w = m.offsetWidth, h = m.offsetHeight;
@@ -4199,7 +4278,7 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
     m.style.top = Math.max(4, Math.min(y + 2, window.innerHeight - h - 4)) + "px";
     document.addEventListener("mousedown", viewMenuOutside, true);
     document.addEventListener("keydown", viewMenuKey, true);
-    window.addEventListener("wheel", closeViewMenu, true);
+    window.addEventListener("wheel", viewMenuWheel, true);
     window.addEventListener("resize", closeViewMenu);
     window.addEventListener("blur", closeViewMenu);
   }
@@ -6930,7 +7009,7 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
   var HB = { entries: [], sig: "", open: false, add: null, ui: null, countDeleted: 0 };
   function hbDefaults() {
     return {
-      auto: true, centroids: true,
+      auto: true, centroids: true, one: false, oneColour: 0xDD2222, dashes: 5, width: 0.09,
       donors: { C: true, N: true, O: true, S: true, F: false, Cl: true },
       acceptors: { N: true, O: true, S: true, F: true, Cl: true, Br: false, I: false },
       classic: { on: true, hMax: 2.8, dMax: 3.8, ang: 120 },
@@ -6945,6 +7024,10 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
     if (!o || typeof o !== "object") return d;
     if (typeof o.auto === "boolean") d.auto = o.auto;
     if (typeof o.centroids === "boolean") d.centroids = o.centroids;
+    if (typeof o.one === "boolean") d.one = o.one;
+    if (typeof o.oneColour === "number") d.oneColour = o.oneColour & 0xFFFFFF;
+    d.dashes = Math.round(hbNum(o.dashes, 1, 15, d.dashes));
+    d.width = Math.round(hbNum(o.width, 0.02, 0.4, d.width) * 1000) / 1000;
     ["donors", "acceptors"].forEach(function (k) { if (o[k] && typeof o[k] === "object") Object.keys(d[k]).forEach(function (e) { if (typeof o[k][e] === "boolean") d[k][e] = o[k][e]; }); });
     ["classic", "weak", "pi"].forEach(function (c) {
       var s = o[c], t = d[c]; if (!s || typeof s !== "object") return;
@@ -7165,16 +7248,17 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
     HB.entries = list; HB.countDeleted = Object.keys(state.hbDeleted).length;
     return list;
   }
-  var hbondDashGeo = null, hbHitGeo = null, hbHitMat = null, hbBallGeo = null;
+  var hbondDashGeo = null, hbondDashW = 0, hbHitGeo = null, hbHitMat = null, hbBallGeo = null;
   function addDashedBond(x1, y1, z1, x2, y2, z2, group, col, inst) {
-    /* five dashes with four gaps between them, evenly spaced along the full
+    /* dashes (Appearance setting, default five) with a gap between each, evenly spaced along the full
        H...acceptor line (a 9-way division: dash,gap,dash,gap,dash,gap,dash,gap,dash); an invisible, wider cylinder along the same line
        carries the bond for the pointer (Display > Show H-bond geometry) */
     var dx = x2 - x1, dy = y2 - y1, dz = z2 - z1;
     var len = Math.sqrt(dx * dx + dy * dy + dz * dz); if (len < 1e-4) return;
-    var nDashes = 5, nParts = nDashes * 2 - 1, segLen = len / nParts;
+    var nDashes = state.hbSet.dashes || 5, nParts = nDashes * 2 - 1, segLen = len / nParts;
     var ux = dx / len, uy = dy / len, uz = dz / len;
-    if (!hbondDashGeo) hbondDashGeo = new THREE.CylinderGeometry(0.045, 0.045, 1, state.highDetail ? 16 : 8, 1, false); /* closed: capped dashes, not hollow tubes */
+    var hbR = (state.hbSet.width || 0.09) / 2;
+    if (!hbondDashGeo || hbondDashW !== hbR) { hbondDashW = hbR; hbondDashGeo = new THREE.CylinderGeometry(hbR, hbR, 1, state.highDetail ? 16 : 8, 1, false); } /* closed: capped dashes, not hollow tubes */
     for (var i = 0; i < nDashes; i++) {
       var s = i * 2 * segLen;
       var sx = x1 + ux * s, sy = y1 + uy * s, sz = z1 + uz * s;
@@ -7190,6 +7274,14 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
       group.add(proxy);
     }
   }
+  /* colour of one list line: the single colour for all if set, else the line's own swatch, else its kind's colour */
+  function hbColourOf(en) {
+    var S = state.hbSet;
+    if (S.one) return S.oneColour;
+    if (typeof state.hbColour[en.key] === "number") return state.hbColour[en.key];
+    var c = S.colours[en.cls !== undefined ? en.cls : (en.insts && en.insts[0] ? en.insts[0].cls : "classic")];
+    return c !== undefined ? c : 0xDD2222;
+  }
   function renderHBonds(off) {
     clearGroup(hbondsGroup);
     var draw = state.showHBonds;
@@ -7200,7 +7292,7 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
     HB.entries.forEach(function (en) {
       if (state.hbHidden[en.key]) return;
       en.insts.forEach(function (inst) {
-        var P = hbPos(inst.A), H = inst.H, col = S.colours[inst.cls] !== undefined ? S.colours[inst.cls] : 0xDD2222;
+        var P = hbPos(inst.A), H = inst.H, col = hbColourOf(en);
         addDashedBond(H.x + off[0], H.y + off[1], H.z + off[2], P[0] + off[0], P[1] + off[1], P[2] + off[2], hbondsGroup, col, inst);
         if (inst.A.isRing && S.centroids) {
           if (!hbBallGeo) hbBallGeo = new THREE.SphereGeometry(1, 14, 10);
@@ -7608,12 +7700,13 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
       ctx.fillText(text, c.width / 2, c.height / 2);
       var bleedLum = ((colorInt >> 16 & 255) * 0.299 + (colorInt >> 8 & 255) * 0.587 + (colorInt & 255) * 0.114) / 255;
       var tex = makeLabelTexture(c, state.labelHalo ? (bleedLum > 0.5 ? 0x14120C : 0xFFFFFF) : colorInt);
-      entry = { tex: tex, aspect: c.width / c.height };
+      entry = { tex: tex, aspect: c.width / c.height, visW: (c.width - 24) / c.width }; /* visW: the share of the canvas width the letters fill (the rest is margin) */
       labelTexCache[key] = entry;
     }
-    var spm = new THREE.SpriteMaterial({ map: entry.tex, transparent: true, depthWrite: false, sizeAttenuation: !!state.labelScaleModel, fog: false });
+    var spm = new THREE.SpriteMaterial({ map: entry.tex, transparent: true, depthWrite: false, depthTest: false, sizeAttenuation: !!state.labelScaleModel, fog: false }); /* depthTest off: a label is always drawn in front of the atoms and bonds */
     var sp = new THREE.Sprite(spm);
-    sp.userData.aspect = entry.aspect;
+    sp.renderOrder = 1000;
+    sp.userData.aspect = entry.aspect; sp.userData.visW = entry.visW;
     return sp;
   }
   /* Every atom this app can currently show a label for, host and guest alike
@@ -7716,7 +7809,7 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
        snapping between compass directions as the dragged atom sweeps past
        others. That one case already has its own proper settle point at
        drag-release instead (onWindowPointerUp's atomMove branch). */
-    if (dragMode !== "atomMove" && dragMode !== "selMove" && dragMode !== "guestMove" && dragMode !== "guestRotate") repositionLabels();
+    repositionLabels(); /* cheap now (a fixed offset from the atom, no search for free space), so it is safe on every rebuild, including while an atom is dragged */
     updateClipPlane(); /* fresh label sprites just got created -- reapply the current clip plane to them */
   }
   function updateLabelScales() {
@@ -7800,25 +7893,10 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
     draggedLabel = null;
     draggedLabelGrabOffset = null;
   }
-  /* Re-anchors every unpinned atom label to whichever of 8 compass directions
-     around its atom keeps the label's screen rectangle clear of every atom's
-     projected disc and every bond's projected band -- both the ones touching
-     the labelled atom and every other currently visible one. Depth is not
-     considered at all; it doesn't need to be, since occlusion is only
-     possible where two things project to the same pixels.
-       Called at every moment the view has settled: mouse-up after a
-     rotate/roll or atom-move drag, the view-direction shortcuts, frameCamera,
-     and -- via renderLabels(), see its own comment -- any rebuild triggered
-     by something other than the camera itself moving (label/style settings,
-     growth, a fresh structure load, turning labels on for the first time).
-     A rebuild mid-camera-drag never reaches here at all (rotate/roll don't
-     call renderStructure() per frame; only their own mouse-up does), and an
-     atom-drag's own per-frame renderStructure() calls explicitly skip it
-     (see renderLabels()'s dragMode check) since re-running this on every
-     mousemove frame while dragging an atom would be genuinely expensive
-     (O(atoms x bonds x 8 directions) with real projections) and would look
-     like labels jittering between compass points as the dragged atom sweeps
-     past others, rather than settling once the drag actually stops. */
+  /* Puts every unfixed atom label where SHELX_GUI puts it: at its own atom, a little up and to the right (the label's lower left corner just beside the atom
+     centre, a fixed distance on the screen). There is no search for a free place, so a label never jumps: it only follows its atom as the view changes
+     (renderFrame calls this whenever the camera moved). A label the user has dragged is "fixed" (labelPinned) and is never touched here. The name is kept
+     from the old placement that looked for clear space, because many places call it when the view or the structure changes. */
   function repositionLabels() {
     if (!state.showLabels || !labelGroup || !labelGroup.children.length) return;
     var vp = document.getElementById("viewport");
@@ -7827,142 +7905,31 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
     activeCam.updateMatrixWorld(true);
     var rightVec = new THREE.Vector3(1, 0, 0).applyQuaternion(camOrient);
     var upVec = new THREE.Vector3(0, 1, 0).applyQuaternion(camOrient);
+    var off = centroid();
     function project(v3) {
       var p = v3.clone().project(activeCam);
       return { x: (p.x * 0.5 + 0.5) * w, y: (-p.y * 0.5 + 0.5) * h, z: p.z };
     }
-    var off = centroid();
-    var atoms = labelableAtoms();
-    var atomScreens = [];
-    for (var ai = 0; ai < atoms.length; ai++) {
-      var a = atoms[ai], p0 = new THREE.Vector3(a.x + off[0], a.y + off[1], a.z + off[2]);
-      var c = project(p0);
-      var edge = project(p0.clone().addScaledVector(rightVec, atomOcclusionRadius(a)));
-      var r = Math.max(Math.hypot(edge.x - c.x, edge.y - c.y), 2);
-      atomScreens.push({ a: a, x: c.x, y: c.y, z: c.z, r: r });
-    }
-    /* every visible bond, as a screen-space segment with a thickness -- host
-       and guest bonds separately, since computeBondsWithOverrides()'s index
-       pairs are only meaningful within the atom list they were computed from */
-    var bondScreens = [];
-    function addBondScreens(list) {
-      if (!list || !list.length) return;
-      var bonds = computeBondsWithOverrides(list);
-      for (var bi = 0; bi < bonds.length; bi++) {
-        var A = list[bonds[bi][0]], B = list[bonds[bi][1]];
-        var p1 = project(new THREE.Vector3(A.x + off[0], A.y + off[1], A.z + off[2]));
-        var p2 = project(new THREE.Vector3(B.x + off[0], B.y + off[1], B.z + off[2]));
-        var bondWorldR = bondOcclusionRadius(A, B);
-        var mid = new THREE.Vector3((A.x + B.x) / 2 + off[0], (A.y + B.y) / 2 + off[1], (A.z + B.z) / 2 + off[2]);
-        var mc = project(mid), me = project(mid.clone().addScaledVector(rightVec, bondWorldR));
-        var br = Math.max(Math.hypot(me.x - mc.x, me.y - mc.y), 1);
-        bondScreens.push({ x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y, r: br });
-      }
-    }
-    if (state.showHost) addBondScreens(hydrogenFilter(hideFilter(asuFilter(state.atoms))));
-    if (state.showGuest) addBondScreens(hydrogenFilter(hideFilter(asuFilter(visibleGuestAtoms()))));
-    /* up, down, right, left, then the four diagonals -- up first so an atom
-       with a clear view in every direction keeps the plain, familiar
-       above-the-atom placement rather than an arbitrary one */
-    var DIRS = [[0, -1], [0, 1], [1, 0], [-1, 0], [0.7071, -0.7071], [-0.7071, -0.7071], [0.7071, 0.7071], [-0.7071, 0.7071]];
-    var GAP = 2; /* px breathing room between an obstacle's edge and the label's -- kept small deliberately, so a label reads as clearly attached to its atom rather than floating */
-    var placedRects = [];
-    function overlapsCircle(cx, cy, halfW, halfH, circ) {
-      var dx = Math.max(Math.abs(circ.x - cx) - halfW, 0);
-      var dy = Math.max(Math.abs(circ.y - cy) - halfH, 0);
-      return (dx * dx + dy * dy) < circ.r * circ.r;
-    }
-    function overlapsRect(cx, cy, halfW, halfH, rect) {
-      return Math.abs(cx - rect.x) < (halfW + rect.halfW) && Math.abs(cy - rect.y) < (halfH + rect.halfH);
-    }
-    /* a bond is a thick segment, not a point -- approximated by sampling it
-       at a handful of points along its length and reusing the circle test
-       above for each, which is simple and, for anything as short as a bond
-       between two atoms, plenty accurate */
-    var SEG_STEPS = 5;
-    function overlapsSegment(cx, cy, halfW, halfH, seg) {
-      for (var t = 0; t <= SEG_STEPS; t++) {
-        var f = t / SEG_STEPS;
-        var px = seg.x1 + (seg.x2 - seg.x1) * f, py = seg.y1 + (seg.y2 - seg.y1) * f;
-        if (overlapsCircle(cx, cy, halfW, halfH, { x: px, y: py, r: seg.r })) return true;
-      }
-      return false;
-    }
-    /* The offset distance along a candidate direction that gives exactly R
-       (an obstacle's radius plus GAP) of clearance to the label rectangle.
-       For up/down/left/right this is exact and trivial (the obstacle faces an
-       edge midpoint). For a diagonal it faces the rectangle's CORNER instead,
-       and the diagonal's own 1/sqrt(2) foreshortening means a naive
-       max(halfW,halfH) offset can still leave that corner inside R -- so this
-       solves for the true minimum distance at which the corner is exactly R
-       away, via the closest-point-on-rect-to-circle quadratic (falling back
-       to a generous, always-safe bound when the two half-extents are so
-       different that the corner case's own assumptions break down). */
-    function offsetDistance(dx, dy, halfW, halfH, R) {
-      if (Math.abs(dx) < 0.001) return R + halfH;
-      if (Math.abs(dy) < 0.001) return R + halfW;
-      var sum = halfW + halfH;
-      var disc = 2 * R * R - (halfW - halfH) * (halfW - halfH);
-      if (disc < 0) return R + sum;
-      return (sum + Math.sqrt(disc)) / 2 * Math.SQRT2;
-    }
-    function labelHalfExtents(sp, screen) {
-      var atom = sp.userData.atom;
+    for (var li = 0; li < labelGroup.children.length; li++) {
+      var sp = labelGroup.children[li], atom = sp.userData.atom;
+      if (!atom || !sp.isSprite || atom.labelPinned) continue;
       var atomPos = new THREE.Vector3(atom.x + off[0], atom.y + off[1], atom.z + off[2]);
+      var c = project(atomPos);
       var wEdge = project(atomPos.clone().addScaledVector(rightVec, sp.scale.x / 2));
       var hEdge = project(atomPos.clone().addScaledVector(upVec, sp.scale.y / 2));
-      return {
-        halfW: Math.max(Math.hypot(wEdge.x - screen.x, wEdge.y - screen.y), 4),
-        halfH: Math.max(Math.hypot(hEdge.x - screen.x, hEdge.y - screen.y), 4)
-      };
+      var halfW = Math.max(Math.hypot(wEdge.x - c.x, wEdge.y - c.y), 4), halfH = Math.max(Math.hypot(hEdge.x - c.x, hEdge.y - c.y), 4);
+      /* SHELX_GUI: translate(0.58em, -1.25em) on a line about 1.2em tall: the text starts 0.58em right of the atom and its middle is about 0.65em above it */
+      var em = halfH / 0.725, visHalfW = halfW * (sp.userData.visW || 0.85); /* the canvas is 1.45 em tall and has 12 px margins left and right: measure the letters, not the canvas */
+      var cx = c.x + 0.58 * em + visHalfW, cy = c.y - 0.65 * em;
+      sp.position.copy(new THREE.Vector3((cx / w) * 2 - 1, -((cy / h) * 2 - 1), c.z).unproject(activeCam));
     }
-    /* Pinned (manually dragged) labels are never moved here -- but they are
-       exactly as real an obstacle to everyone else's placement as an atom or
-       a bond is, so their current rectangle is seeded into placedRects up
-       front, before any unpinned label's own direction is scored. */
-    for (var pli = 0; pli < labelGroup.children.length; pli++) {
-      var pinnedSp = labelGroup.children[pli];
-      var pinnedAtom = pinnedSp.userData.atom;
-      if (!pinnedAtom || !pinnedAtom.labelPinned) continue;
-      var pc = project(pinnedSp.position);
-      var pExt = labelHalfExtents(pinnedSp, pc);
-      placedRects.push({ x: pc.x, y: pc.y, halfW: pExt.halfW, halfH: pExt.halfH });
-    }
-    for (var li = 0; li < labelGroup.children.length; li++) {
-      var sp = labelGroup.children[li];
-      var atom = sp.userData.atom;
-      if (!atom || !sp.isSprite || atom.labelPinned) continue;
-      var screen = null;
-      for (var si = 0; si < atomScreens.length; si++) if (atomScreens[si].a === atom) { screen = atomScreens[si]; break; }
-      if (!screen) continue;
-      var ext = labelHalfExtents(sp, screen);
-      var halfW = ext.halfW, halfH = ext.halfH;
-      var R = screen.r + GAP;
-      var bestCx = screen.x, bestCy = screen.y - (R + halfH), bestPenalty = Infinity;
-      for (var d = 0; d < DIRS.length; d++) {
-        var dx = DIRS[d][0], dy = DIRS[d][1];
-        var dist = offsetDistance(dx, dy, halfW, halfH, R);
-        var cx = screen.x + dx * dist, cy = screen.y + dy * dist;
-        var penalty = 0;
-        for (var oi = 0; oi < atomScreens.length; oi++) {
-          if (atomScreens[oi].a === atom) continue;
-          if (overlapsCircle(cx, cy, halfW, halfH, atomScreens[oi])) penalty += 1000;
-        }
-        for (var bsi = 0; bsi < bondScreens.length; bsi++) {
-          if (overlapsSegment(cx, cy, halfW, halfH, bondScreens[bsi])) penalty += 1000;
-        }
-        /* a label is exactly as important to keep clear of as an atom or a
-           bond -- weighted the same, not treated as a lesser, tie-breaking
-           concern */
-        for (var pi = 0; pi < placedRects.length; pi++) {
-          if (overlapsRect(cx, cy, halfW, halfH, placedRects[pi])) penalty += 1000;
-        }
-        if (penalty < bestPenalty) { bestPenalty = penalty; bestCx = cx; bestCy = cy; }
-      }
-      placedRects.push({ x: bestCx, y: bestCy, halfW: halfW, halfH: halfH });
-      var ndcX = (bestCx / w) * 2 - 1, ndcY = -((bestCy / h) * 2 - 1);
-      sp.position.copy(new THREE.Vector3(ndcX, ndcY, screen.z).unproject(activeCam));
-    }
+    labelViewSig = labelSig();
+  }
+  /* a cheap fingerprint of the view, so renderFrame can re-anchor the labels only when the camera (or the window) actually changed */
+  var labelViewSig = "";
+  function labelSig() {
+    var e = activeCam.matrixWorld.elements, vp = document.getElementById("viewport");
+    return [e[0], e[1], e[2], e[4], e[5], e[6], e[12], e[13], e[14], activeCam.projectionMatrix.elements[0], activeCam.projectionMatrix.elements[5], vp ? vp.clientWidth : 0, vp ? vp.clientHeight : 0, state.labelSize, state.viewOffset ? state.viewOffset[0] : 0].join(",");
   }
   /* Per-atom label visibility, independent of the master Show labels
      checkbox -- every atom defaults to labelled (showLabel is only ever set
@@ -11927,15 +11894,6 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
       sizeShiftBtn(plusBtn);
     });
     body.appendChild(grid);
-    var grid2 = el("div", "measgrid"); grid2.style.gridTemplateColumns = "repeat(2,1fr)"; /* measurements against L.S. planes: the planes are clicked on the model */
-    [["pp", "Plane angle"], ["ap", "Atom to plane"]].forEach(function (d) {
-      var b = el("button", "btn mode-btn measbtn ghost"); b.type = "button"; b.id = "measBtn_" + d[0];
-      b.title = d[0] === "pp" ? "Dihedral angle between two L.S. planes: click two planes (each is clicked on its mesh; make planes in Style > L.S. planes)" : "Distance of an atom from an L.S. plane: click an atom and a plane, in either order";
-      b.innerHTML = MEAS_ICONS[d[0]]; b.appendChild(el("span", null, d[1]));
-      b.addEventListener("click", function () { measureButton(d[0]); });
-      grid2.appendChild(b); measUI.btns[d[0]] = b;
-    });
-    body.appendChild(grid2);
   }
   /* Recolour mode's own controls -- "Set colours" plus its outer/inner
      swatches, and a "Clear selection" checkbox underneath. Applies to
@@ -14702,15 +14660,15 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
   }
   function hbRefreshList() {
     var ui = HB.ui, box = ui && ui.list; if (!box) return;
-    var sig = JSON.stringify([HB.entries.map(function (e) { return [e.key, e.cls, e.insts.length, !!state.hbHidden[e.key], e.dName, e.hName, e.aName, e.aOp]; }), HB.countDeleted, state.hbSet.colours, state.hbSet.auto]);
+    var sig = JSON.stringify([HB.entries.map(function (e) { return [e.key, e.cls, e.insts.length, !!state.hbHidden[e.key], e.dName, e.hName, e.aName, e.aOp]; }), HB.countDeleted, state.hbSet.colours, state.hbSet.auto, state.hbSet.one, state.hbSet.oneColour, state.hbColour]);
     if (sig === HB.sig) return;
     HB.sig = sig; box.innerHTML = "";
     if (!HB.entries.length) box.appendChild(el("div", "measempty", state.hbSet.auto ? "No hydrogen bonds found." : "Automatic search is off."));
     else {
-      var head = el("div", "hbhead"); ["", "D", "H", "A", "A symmetry", ""].forEach(function (t) { head.appendChild(el("span", null, t)); }); box.appendChild(head);
+      var head = el("div", "hbhead"); ["", "D", "H", "A", "A symmetry", "", ""].forEach(function (t) { head.appendChild(el("span", null, t)); }); box.appendChild(head);
       HB.entries.forEach(function (en) {
         var hidden = !!state.hbHidden[en.key], row = el("div", "hbrow" + ((hidden || !en.insts.length) ? " dim" : ""));
-        var col = state.hbSet.colours[en.cls]; row.style.borderLeftColor = hexToCss(col !== undefined ? col : 0xDD2222);
+        
         row.title = hbRowTitle(en);
         var chk = document.createElement("input"); chk.type = "checkbox"; chk.checked = !hidden; chk.title = "Show or hide this hydrogen bond";
         chk.addEventListener("change", function () { var mr2 = hbMacroRefs(en); if (mr2) recordMacroCommand((chk.checked ? "HBOND_SHOW " : "HBOND_HIDE ") + mr2); if (chk.checked) delete state.hbHidden[en.key]; else state.hbHidden[en.key] = true; hbRedraw(); });
@@ -14719,6 +14677,11 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
         var sa = el("span", null, en.aName); row.appendChild(sa);
         var so = el("span", "hbop", en.aOp); if (en.aOp) so.title = "A is generated from the asymmetric unit by " + en.aOp; row.appendChild(so);
         var del = el("button", "btn mini", "\u00D7"); del.title = "Delete this hydrogen bond (Restore brings back deleted ones)";
+        var sw = colorSwatch(hbColourOf(en), function (c) { state.hbColour[en.key] = c; hbRedraw(); });
+        sw.className = "swatch hbsw"; sw.title = state.hbSet.one ? "Colour of this H bond (overridden while Same colour for all is on)" : "Colour of this H bond";
+        sw.addEventListener("click", function (e) { e.stopPropagation(); });
+        sw.addEventListener("change", function () { var mr3 = hbMacroRefs(en); if (mr3) recordMacroCommand("HBOND_COLOUR " + sw.value + " " + mr3); });
+        row.appendChild(sw);
         del.addEventListener("click", function (e) { e.stopPropagation(); hbDelete(en); });
         row.appendChild(del);
         box.appendChild(row);
@@ -14834,6 +14797,30 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
     addC.appendChild(ar);
     ui.ringCb = toggle(addC, "Acceptor is a pi system (centroid of several atoms)", false, function () { if (HB.add) HB.add.picks = HB.add.picks.slice(0, 2); hbSyncAddUI(); if (HB.add) { hbAddPrompt(); renderMeasurements(); } });
     ui.ringCb.parentNode.title = "Tick to pick D, H and then the atoms of a ring or other pi system; the H bond is drawn from H to their centroid. A centroid made with Selection & geometry can also be picked as an ordinary acceptor.";
+    /* look of the drawn bonds */
+    var apC = subsection(body, "Appearance", false);
+    var oneRow = el("div", "ctl-inline"); oneRow.style.margin = "2px 0";
+    var oneTg = toggle(oneRow, "Same colour for all", state.hbSet.one, function (b) { hbSetChange(function (s) { s.one = b; }); recordMacroCommand(b ? "HBOND_COLOUR_ALL " + hexToCss(state.hbSet.oneColour) : "HBOND_COLOUR_ALL_OFF"); });
+    oneTg.parentNode.title = "On: every H bond is drawn in this one colour (the colours of the kinds and of single lines are kept, but not used)";
+    var oneSw = colorSwatch(state.hbSet.oneColour, function (c) { state.hbSet.oneColour = c; persistPreferences(); hbRedraw(); }); oneSw.style.marginLeft = "6px"; oneSw.addEventListener("change", function () { recordMacroCommand("HBOND_COLOUR_ALL " + oneSw.value); }); oneRow.appendChild(oneSw);
+    apC.appendChild(oneRow);
+    var cenTg = toggle(apC, "Show the pi-system centroid as a sphere", state.hbSet.centroids, function (b) { hbSetChange(function (s) { s.centroids = b; }); recordMacroCommand(b ? "HBOND_CENTROIDS_ON" : "HBOND_CENTROIDS_OFF"); });
+    cenTg.parentNode.title = "For H bonds to a pi system, draws a small sphere at the ring centroid where the bond ends";
+    var dashRow = el("div", "ctl-inline"); dashRow.style.margin = "2px 0";
+    dashRow.appendChild(el("label", "plain", "Dashes per H bond"));
+    var dashIn = document.createElement("input"); dashIn.type = "number"; dashIn.className = "num"; dashIn.min = 1; dashIn.max = 15; dashIn.step = 1; dashIn.style.width = "46px"; dashIn.value = state.hbSet.dashes; dashIn.id = "hb_dashes";
+    dashIn.title = "How many dashes each H bond is drawn with (1 to 15, default 5); the gaps are as long as the dashes";
+    dashIn.addEventListener("change", function () { var v = parseInt(dashIn.value, 10); if (isFinite(v)) hbSetChange(function (s) { s.dashes = v; }); dashIn.value = state.hbSet.dashes; recordMacroCommand("HBOND_DASHES " + state.hbSet.dashes); });
+    dashRow.appendChild(dashIn); apC.appendChild(dashRow);
+    var widRow = el("div", "ctl-inline"); widRow.style.margin = "2px 0";
+    widRow.appendChild(el("label", "plain", "Line thickness"));
+    var widIn = document.createElement("input"); widIn.type = "number"; widIn.className = "num"; widIn.min = 0.02; widIn.max = 0.4; widIn.step = 0.01; widIn.style.width = "70px"; widIn.value = state.hbSet.width; widIn.id = "hb_width";
+    widIn.title = "Diameter of the dashes in " + "\u00C5" + " (0.02 to 0.4, default 0.09)";
+    widIn.addEventListener("change", function () { var v = parseFloat(widIn.value); if (isFinite(v)) { hbSetChange(function (s) { s.width = v; }); recordMacroCommand("HBOND_THICKNESS " + state.hbSet.width); } widIn.value = state.hbSet.width; });
+    widRow.appendChild(widIn); widRow.appendChild(el("span", "unit", U.ang)); apC.appendChild(widRow);
+    var apBtn = el("div", "btnrow");
+    button(apBtn, "Reset line colours", "ghost", function () { recordMacroCommand("HBOND_RESET_COLOURS"); state.hbColour = {}; hbRedraw(); });
+    apC.appendChild(apBtn);
     /* detection criteria */
     var detC = subsection(body, "Detection", false);
     var S = function () { return state.hbSet; };
@@ -14849,7 +14836,7 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
     elRow("Acceptor atoms", HB_ACCEPTOR_EL, "acceptors");
     function numIn(p, label, cat, key, min, max, step, unit) {
       var l = el("label", "plain", label); p.appendChild(l);
-      var inp = document.createElement("input"); inp.type = "number"; inp.className = "num"; inp.min = min; inp.max = max; inp.step = step; inp.value = S()[cat][key]; inp.style.width = "46px"; inp.id = "hb_" + cat + "_" + key;
+      var inp = document.createElement("input"); inp.type = "number"; inp.className = "num"; inp.min = min; inp.max = max; inp.step = step; inp.value = S()[cat][key]; inp.style.width = "64px"; inp.id = "hb_" + cat + "_" + key;
       inp.addEventListener("change", function () { var v = parseFloat(inp.value); if (isFinite(v)) hbSetChange(function (s) { s[cat][key] = v; }); inp.value = S()[cat][key]; });
       p.appendChild(inp); if (unit) p.appendChild(el("span", "unit", unit));
     }
@@ -14859,19 +14846,18 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
       numIn(r, hLabel, cat, "hMax", 1.2, 4, 0.05, U.ang); numIn(r, dLabel, cat, "dMax", 1.5, 6, 0.05, U.ang); numIn(r, aLabel, cat, "ang", 60, 180, 1, "\u00B0");
       if (withTilt) numIn(r, "tilt \u2264", cat, "tilt", 0, 90, 1, "\u00B0");
       detC.appendChild(r);
-      var colSw = colorSwatch(S().colours[cat], function (c) { state.hbSet.colours[cat] = c; persistPreferences(); hbRedraw(); }); colSw.title = "Colour of this kind of H bond"; colSw.style.marginLeft = "4px"; r.appendChild(colSw);
+      var colSw = colorSwatch(S().colours[cat], function (c) { state.hbSet.colours[cat] = c; persistPreferences(); hbRedraw(); }); colSw.addEventListener("change", function () { recordMacroCommand("HBOND_COLOUR_KIND " + cat + " " + colSw.value); }); colSw.title = "Colour of this kind of H bond"; colSw.style.marginLeft = "4px"; r.appendChild(colSw);
     }
     category("classic", "Classical: N, O, S, F, Cl\u2013H\u00B7\u00B7\u00B7A", false, "H\u00B7\u00B7\u00B7A \u2264", "D\u00B7\u00B7\u00B7A \u2264", "angle \u2265");
     category("weak", "Weak: C\u2013H\u00B7\u00B7\u00B7A", false, "H\u00B7\u00B7\u00B7A \u2264", "D\u00B7\u00B7\u00B7A \u2264", "angle \u2265");
     category("pi", "To pi systems: X\u2013H\u00B7\u00B7\u00B7Cg", true, "H\u00B7\u00B7\u00B7Cg \u2264", "D\u00B7\u00B7\u00B7Cg \u2264", "angle \u2265");
-    var cenTg = toggle(detC, "Mark the ring centroids", S().centroids, function (b) { hbSetChange(function (s) { s.centroids = b; }); });
     var cr = el("div", "ctl-inline"); cr.style.margin = "4px 0";
-    cr.appendChild(el("label", "plain", "Added by hand")); var cSw = colorSwatch(S().colours.custom, function (c) { state.hbSet.colours.custom = c; persistPreferences(); hbRedraw(); }); cr.appendChild(cSw); detC.appendChild(cr);
+    cr.appendChild(el("label", "plain", "Added by hand")); var cSw = colorSwatch(S().colours.custom, function (c) { state.hbSet.colours.custom = c; persistPreferences(); hbRedraw(); }); cSw.addEventListener("change", function () { recordMacroCommand("HBOND_COLOUR_KIND custom " + cSw.value); }); cr.appendChild(cSw); detC.appendChild(cr);
     var rr = el("div", "btnrow");
     button(rr, "Restore default criteria", "ghost", function () { state.hbSet = hbDefaults(); persistPreferences(); ui.sync(); hbRedraw(); });
     detC.appendChild(rr);
     ui.sync = function () {
-      var s = S(); autoTg.checked = s.auto; cenTg.checked = s.centroids; cSw.value = hexToCss(s.colours.custom);
+      var s = S(); autoTg.checked = s.auto; oneTg.checked = s.one; oneSw.value = hexToCss(s.oneColour); dashIn.value = s.dashes; widIn.value = s.width; cenTg.checked = s.centroids; cSw.value = hexToCss(s.colours.custom);
       HB_DONOR_EL.forEach(function (e) { var c = document.getElementById("hb_donors_" + e); if (c) c.checked = s.donors[e]; });
       HB_ACCEPTOR_EL.forEach(function (e) { var c = document.getElementById("hb_acceptors_" + e); if (c) c.checked = s.acceptors[e]; });
       ["classic", "weak", "pi"].forEach(function (cat) {
@@ -15286,6 +15272,19 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
       case "HBOND_SHOW_ALL": state.hbHidden = {}; hbRedraw(); return true;
       case "HBOND_HIDE_ALL": hbCompute(); HB.entries.forEach(function (e) { state.hbHidden[e.key] = true; }); hbRedraw(); return true;
       case "HBOND_RESTORE": state.hbDeleted = {}; hbRedraw(); return true;
+      case "HBOND_COLOUR": ref = /^(#[0-9a-fA-F]{6})\s+([\s\S]+)$/.exec(rest); if (!ref) return false;
+        n = hbMacroResolve(ref[2]); if (!n) return false;
+        state.hbColour[hbKey(n.D, n.H, n.As, n.ring).key] = cssToHex(ref[1]); hbRedraw(); return true;
+      case "HBOND_COLOUR_KIND": ref = /^(classic|weak|pi|custom)\s+(#[0-9a-fA-F]{6})$/i.exec(rest); if (!ref) return false;
+        state.hbSet.colours[ref[1].toLowerCase()] = cssToHex(ref[2]); persistPreferences(); if (HB.ui && HB.ui.sync) HB.ui.sync(); hbRedraw(); return true;
+      case "HBOND_COLOUR_ALL": if (!/^#[0-9a-fA-F]{6}$/.test(rest)) return false;
+        state.hbSet.oneColour = cssToHex(rest); state.hbSet.one = true; persistPreferences(); if (HB.ui && HB.ui.sync) HB.ui.sync(); hbRedraw(); return true;
+      case "HBOND_COLOUR_ALL_OFF": state.hbSet.one = false; persistPreferences(); if (HB.ui && HB.ui.sync) HB.ui.sync(); hbRedraw(); return true;
+      case "HBOND_CENTROIDS_ON": case "HBOND_CENTROIDS_OFF": state.hbSet.centroids = cmd === "HBOND_CENTROIDS_ON"; persistPreferences(); if (HB.ui && HB.ui.sync) HB.ui.sync(); hbRedraw(); return true;
+      case "HBOND_RESET_COLOURS": state.hbColour = {}; hbRedraw(); return true;
+      case "HBOND_DASHES": case "HBOND_THICKNESS": n = parseFloat(rest); if (!isFinite(n)) return false;
+        if (cmd === "HBOND_DASHES") state.hbSet.dashes = n; else state.hbSet.width = n;
+        state.hbSet = hbSanitize(state.hbSet, hbDefaults()); persistPreferences(); if (HB.ui && HB.ui.sync) HB.ui.sync(); hbRedraw(); return true;
       case "PLANE_NEW": createLsPlane(); return true;
       case "PLANE_DELETE": n = state.lsPlanes[parseInt(rest, 10) - 1]; if (!n) return false; deleteLsPlane(n.id); return true;
       case "PLANES_CLEAR": clearAllLsPlanes(); return true;
@@ -18565,6 +18564,7 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
     state.measSet = Object.assign({}, state.measPrefs); state.measureShowLabels = state.measShowPref; /* and a model's own look goes with it: back to the remembered choices */
     measureSyncUI();
     state.cutBonds = {}; state.cutBondSignatures = {}; state.extraBonds = {}; state.extraBondSignatures = {};
+    state.hbHidden = {}; state.hbDeleted = {}; state.hbColour = {}; state.hbCustom = []; state.hbSeq = 0;
   }
   function clearStructure() {
     /* Called when a load attempt recognized the file's format (a CIF or a
@@ -20798,6 +20798,7 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
       atoms: state.atoms, guestAtoms: state.guestAtoms,
       guestGroups: state.guestGroups, guestBatch: state.guestBatch, nextUid: nextUid,
       selectionGroups: state.selectionGroups, selectionGroupSeq: state.selectionGroupSeq,
+      hbHidden: state.hbHidden, hbDeleted: state.hbDeleted, hbColour: state.hbColour, hbCustom: state.hbCustom, hbSeq: state.hbSeq,
       measurements: state.measurements, measureSeq: state.measureSeq, measurementSettings: state.measSet, measureShowLabels: state.measureShowLabels,
       isCif: state.isCif, cifCell: state.cifCell, cifSymops: state.cifSymops,
       cifAsymUnit: state.cifAsymUnit, cifFracToCart: state.cifFracToCart, cifTags: state.cifTags,
@@ -20991,7 +20992,7 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
     state.selectionGroups = data.selectionGroups || []; state.selectionGroupSeq = data.selectionGroupSeq || 0;
     /* the measurements kept with the model (absent in a project saved before they existed), and how they were drawn -- unlike the atom-label look
        these are part of the saved figure, so a file restores them as they were */
-    state.hbHidden = (data.hbHidden && typeof data.hbHidden === "object") ? data.hbHidden : {}; state.hbDeleted = (data.hbDeleted && typeof data.hbDeleted === "object") ? data.hbDeleted : {}; state.hbCustom = hbSanitizeCustom(data.hbCustom); state.hbSeq = Math.max(typeof data.hbSeq === "number" ? data.hbSeq : 0, state.hbCustom.reduce(function (mx, c) { return Math.max(mx, c.id); }, 0));
+    state.hbHidden = (data.hbHidden && typeof data.hbHidden === "object") ? data.hbHidden : {}; state.hbDeleted = (data.hbDeleted && typeof data.hbDeleted === "object") ? data.hbDeleted : {}; state.hbColour = (data.hbColour && typeof data.hbColour === "object") ? data.hbColour : {}; state.hbCustom = hbSanitizeCustom(data.hbCustom); state.hbSeq = Math.max(typeof data.hbSeq === "number" ? data.hbSeq : 0, state.hbCustom.reduce(function (mx, c) { return Math.max(mx, c.id); }, 0));
     state.measurements = measSanitizeList(data.measurements); state.measureSelId = 0; state.measurePick = [];
     state.measureSeq = Math.max(typeof data.measureSeq === "number" ? data.measureSeq : 0, state.measurements.reduce(function (mx, m) { return Math.max(mx, m.id); }, 0));
     /* the model's own look is used while it is open; the remembered choices (measPrefs) are not touched, so opening a model never changes them */
@@ -24796,11 +24797,13 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
     hbonds: { title: "Hydrogen bonds", html:
       "<p>Lists every hydrogen bond found in what is displayed, and lets you add the ones the search missed.</p>" +
       "<h3>The list</h3><ul>" +
-      "<li>One line per bond: tick box (show or hide), <b>D</b>, <b>H</b>, <b>A</b>, the symmetry operator that makes A from the asymmetric unit, and <b>x</b> (delete). D is always the asymmetric-unit atom; the operator is empty for an intramolecular bond.</li>" +
-      "<li>The coloured bar at the left of a line is its kind: classical, weak C-H&middot;&middot;&middot;A, to a pi system (H to the ring centroid), or added by hand. Point at a line for its distances and angle.</li>" +
+      "<li>One line per bond: tick box (show or hide), <b>D</b>, <b>H</b>, <b>A</b>, the symmetry operator that makes A from the asymmetric unit, a <b>colour box</b> and <b>x</b> (delete). D is always the asymmetric-unit atom; the operator is empty for an intramolecular bond.</li>" +
+      "<li>The lines are sorted by kind: classical, weak C-H&middot;&middot;&middot;A, to a pi system (H to the ring centroid), or added by hand. Each line's colour box sets the colour of that bond. Point at a line for its distances and angle.</li>" +
       "<li><b>Restore (n)</b> brings back deleted bonds. <b>Copy</b> puts the table on the clipboard.</li></ul>" +
       "<h3>Add an H bond</h3><ul>" +
       "<li>Press the button, then click D, H and A. For a pi system tick the box, click D, H and the ring atoms, then <b>Finish</b>.</li></ul>" +
+      "<h3>Appearance</h3><ul>" +
+      "<li><b>Same colour for all</b> draws every H bond in one colour (the box beside it), overriding the colours of the kinds and of single lines, which are kept. <b>Dashes per H bond</b> (1 to 15, default 5) sets how many dashes each bond is drawn with, and <b>Line thickness</b> their diameter in &Aring; (default 0.09). <b>Show the pi-system centroid as a sphere</b> draws a small sphere at the ring centroid where a bond to a pi system ends (on by default). <b>Reset line colours</b> clears the colour boxes of single lines.</li></ul>" +
       "<h3>Detection</h3><ul>" +
       "<li>Which elements may donate and accept, and the distance and angle limits of each kind.</li>" +
       "<li>Display &gt; <b>Show H-bond geometry</b> gives a pointer label for a bond.</li></ul>" +
@@ -25186,7 +25189,7 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
        notion of "coordinating" layered on top of what's already drawn as a
        bond, just those same bonds' own donor atoms, triangulated. */
     var coordPolyBody = subsection(styleC, "Coordination Polyhedra", false);
-    toggle(coordPolyBody, "Show coordination polyhedra", state.showCoordPolyhedra, function (b) { state.showCoordPolyhedra = b; renderStructure(); });
+    toggle(coordPolyBody, "Show coordination polyhedra", state.showCoordPolyhedra, function (b) { state.showCoordPolyhedra = b; renderStructure(); }).id = "showCoordPolyTg";
     slider(coordPolyBody, "Opacity", 0.05, 1.0, 0.05, state.coordPolyOpacity, "", function (v) { state.coordPolyOpacity = v; renderStructure(); });
     slider(coordPolyBody, "Edge thickness", 0.005, 0.12, 0.005, state.coordPolyEdgeThickness, U.ang, function (v) { state.coordPolyEdgeThickness = v; renderStructure(); });
     /* "By metal element"/"Single colour" -- same row layout/radio mechanics
@@ -25821,9 +25824,11 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
     atomPropsTg.id = "showAtomPropsTg"; atomPropsTg.parentNode.title = "Point the mouse at an atom to see its name, PART, SOF, the symmetry operator of that copy, U(iso), fractional coordinates and the six U(ij) (whatever is available). Remembered between sessions.";
     var bondLenTg = toggle(hoverRow, "Show bond lengths", !!state.showBondLengths, function (b) { state.showBondLengths = b; if (!b) hideBondTip(); persistPreferences(); bondLenTg.blur(); });
     bondLenTg.id = "showBondLengthsTg"; bondLenTg.parentNode.title = "Point the mouse at a bond (ball-and-stick or stick) to see its length next to the pointer. Remembered between sessions.";
-    var hbTipTg = toggle(hoverRow, "Show H-bond geometry", !!state.showHBondTip, function (b) { state.showHBondTip = b; if (!b) hideBondTip(); persistPreferences(); hbTipTg.blur(); });
+    var hbTipRow = el("div", "toggle-row2"); /* own row: a third toggle in hoverRow wrapped with no row gap */
+    var hbTipTg = toggle(hbTipRow, "Show H-bond geometry", !!state.showHBondTip, function (b) { state.showHBondTip = b; if (!b) hideBondTip(); persistPreferences(); hbTipTg.blur(); });
     hbTipTg.id = "showHBondTipTg"; hbTipTg.parentNode.title = "Point the mouse at a hydrogen bond to see its D, H and A, D-H, H...A, D...A and the angle D-H...A. Remembered between sessions.";
     cifDispC.appendChild(hoverRow);
+    cifDispC.appendChild(hbTipRow);
     var lockRow = el("div", "toggle-row2");
     var lockTg = toggle(lockRow, "Immobilise view", !!state.viewLocked, function (b) { state.viewLocked = b; lockTg.blur(); /* hand the keyboard back to the model window, so the cursor keys and - / = keep working */ });
     lockTg.id = "viewLockTg";
@@ -27352,7 +27357,7 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
       "<li><b>Ctrl + Alt + left drag</b> &mdash; lasso select whole fragments: the same outline, but each atom it touches brings its entire bonded fragment into the selection, the same rule ctrl-click uses for a single atom.</li>" +
       "<li>Lasso selection works on screen position only, not true depth: an atom behind another one, as long as its projected position falls inside the outline, is selected too, even though it's obscured from view by whatever's in front of it. Rotating to a clearer angle before lassoing avoids surprises in a dense structure. This is separate from an atom that's actually hidden (individually hidden, a hydrogen with display switched off, or excluded by \"Show ASU only\") -- those are never selected by lasso, or by any other selection method, while they're not displayed.</li>" +
       "<li><b>Right drag, vertical</b> &mdash; zoom (up = in, down = out). The mouse wheel is disabled.</li>" +
-      "<li><b>Right click</b> (press and release without moving) &mdash; a small menu at the pointer with <b>Copy image to clipboard</b> and <b>Export image (PNG)</b>, the same two commands as in Export &gt; Image, with the same settings (resolution, transparent background). It closes on a click elsewhere, Esc, or a wheel turn. A right press that moves is still the zoom drag.</li>" +
+      "<li><b>Right click</b> (press and release without moving) &mdash; a menu at the pointer: <b>Show</b>, a submenu of tick boxes (Unit cell, Axis key, Hydrogen atoms, Hydrogen bonds, ASU only, Atom labels, Atom properties on hover, Bond lengths on hover, H-bond geometry on hover, Coordination polyhedra, L.S. planes) that are the same switches as in Display and Style and can be greyed out when they do not apply (ASU only needs a structure with symmetry); then <b>Select all</b>, <b>Invert selection</b>, <b>Clear atom selection</b>, <b>Change element</b> (a list of the elements in the structure, then the whole table), <b>Delete selected atoms</b>, <b>Delete symmetry-generated atoms</b> (the Edit atoms command; greyed out unless a symmetry copy is displayed), <b>Move to ASU</b>, <b>Generate centroid</b>, <b>Hide selected atoms</b> and <b>Unhide all</b>, which are greyed out unless they apply (an atom selected, two for the centroid, a hidden atom for Unhide all); and, below a divider, <b>Copy image to clipboard</b> and <b>Export image (PNG)</b> (the same two commands as in Export &gt; Image, with the same settings). The menu closes on a click elsewhere, Esc, or a wheel turn outside it. A right press that moves is still the zoom drag.</li>" +
       "<li><b>Immobilise view</b> (Display, a tick box) switches off left-drag rotation and right-drag zoom, so a view you have set up cannot be nudged by accident; a plain click still selects atoms. Shift + left drag (roll), Shift + Ctrl + left drag (pan), the cursor and Page Up/Down keys and the <b>-</b> and <b>=</b> keys all keep working, so the view can still be adjusted deliberately.</li>" +
       "<li><b>Show bond lengths</b> (Display, a tick box above Immobilise view). Point the mouse at a bond (ball-and-stick or stick) and its length appears in a small label beside the pointer, with the labels of the two atoms; the label hides while you drag, when the pointer is over an atom or empty space, and when the tick box is off. Hydrogen bonds (the dashed lines) are not measured. The setting is remembered between sessions.</li>" +
       "<li><b>Show H-bond geometry</b> (Display, below Show atom properties). Point the mouse at a hydrogen bond and a label lists D, H, A, D-H, H&middot;&middot;&middot;A, D&middot;&middot;&middot;A and the angle D-H&middot;&middot;&middot;A (see Hydrogen bonds). Remembered between sessions.</li>" +
@@ -27401,7 +27406,7 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
       "<p>The <b>Display</b> section, just below Grow, is always available. Its own general settings hold <b>Show ASU only</b> paired with <b>Show atom labels</b>, then <b>Show unit cell</b> paired with <b>Show axis key</b>, then <b>Show hydrogen atoms</b> paired with <b>Show H bonds</b>, then <b>Immobilise view</b> (see View controls) paired with <b>Show bond lengths</b>; a <b>Background colour</b> swatch; <b>Centering</b> (All/Visible/Selected atoms, with an Apply button that only appears for \"Selected atoms\", since that mode is otherwise frozen at whatever it was last applied to, plus a <b>Recenter</b> button that returns the rotation centre to its default position after any Shift + Ctrl + left-drag panning); <b>Set scale</b>, an arbitrary whole-number reference for the current zoom level -- bigger means more zoomed in, updates live as you zoom, and can be typed into directly (it carries no physical unit; its purpose is matching the same apparent zoom between different structures rather than measuring anything); and duplicate <b>Select all</b> / <b>Clear selection</b> / <b>Hide selection</b> / <b>Unhide all</b> buttons for convenience, identical to the ones in Structure &gt; Edit atoms. Nested inside Display: <b>Direction</b>, a <b>View direction</b> set of crystallographic view shortcuts -- buttons for looking straight down each cell axis (a, b, c) and perpendicular to each pair-wise plane (bc, ac, ab), a general <b>[hkl]</b> field for viewing along any specific direction entered as its own three numbers, the <b>Current view: [h k l]</b> readout (the lattice direction closest to where you are looking, updated live as you rotate, indices up to the cell lengths in &Aring;, at most 30) with its <b>Exact view</b> button (turns the model by the smallest rotation that makes the view exactly along that direction, with no extra spin about the view axis; the same as SHELX GUI's Adjust to exact view), and <b>View along vector</b> / <b>View perpendicular to plane</b> (see \"Viewing along a vector or a plane\" below), which orient the camera from a selection of atoms instead. The appearance of the unit cell, the axis key and the atom labels lives in Style (see \"Unit cell, axis key and atomic labels (Style)\" below).</p>" +
       "<h3>Unit cell, axis key and atomic labels (Style)</h3>" +
       "<p><b>Style &gt; Unit cell</b> starts with a <b>Show unit cell</b> checkbox that echoes Display's checkbox of the same name and the <b>c</b> key -- change any one and the others follow. Below it: a <b>Label axes</b> toggle for the a/b/c corner labels, a <b>RGB axes</b> option to colour the a/b/c edges red/green/blue, the cell's own <b>Cell colour</b>, and <b>line thickness</b> -- all of these, plus whether the cell is shown, are remembered between structures and when the app is closed and reopened. Each corner label sits genuinely at that corner in 3D and is occluded normally by anything nearer the camera (an atom, an L.S. plane, ...), not painted on top of everything regardless of what's actually in front of it. A divider then separates the cell's settings from the <b>axis key's</b> own: a <b>Show axis key</b> checkbox (echoing Display's, and the <b>k</b> key), the key's <b>zoom</b> (scales the whole key -- arrow length and thickness, arrowheads and letters alike), <b>proportional lengths</b> (arrow lengths follow the real a/b/c edge lengths, or all equal when off), <b>show labels a, b, c</b> (a letter beside each arrow tip, in the arrow's own red/green/blue on a transparent background, scaling with the key's zoom and positioned smoothly so it never jumps as the model rotates; on by default, remembered between sessions, and included in exported images along with the key itself), and <b>Reset key position</b>. All of the key's settings -- whether it is shown, where you dragged it, its zoom, proportional lengths and labels -- are remembered between structures and when the app is closed and reopened (a saved project file still restores its own).</p>" +
-      "<p><b>Style &gt; Atomic labels</b> (moved here from Display, where it was called Labels) holds <b>Show atom labels</b> -- again echoing Display's checkbox of the same name and the <b>l</b> key -- plus <b>Contrasting outline</b>, <b>Font</b>, <b>Colour</b>, <b>Size</b>, <b>Scale labels with the model</b> (on, the default: the labels grow and shrink as the view is zoomed, like the model, and are placed again among the atoms once a zoom stops; off: they keep one size on the screen), and the buttons that label or unlabel the selected atoms and unfix dragged labels.</p>" +
+      "<p><b>Style &gt; Atomic labels</b> (moved here from Display, where it was called Labels) holds <b>Show atom labels</b> -- again echoing Display's checkbox of the same name and the <b>l</b> key -- plus <b>Contrasting outline</b>, <b>Font</b>, <b>Colour</b>, <b>Size</b>, <b>Scale labels with the model</b> (on, the default: the labels grow and shrink as the view is zoomed, like the model, and stay beside their atoms, up and to the right as in SHELX_GUI; off: they keep one size on the screen), and the buttons that label or unlabel the selected atoms and unfix dragged labels.</p>" +
       "<p>Growing by clicking (atom or fragment), by sphere of inclusion, by an explicit packing range (Pack), and by a specific chosen symmetry operation or translation (Symmetry) are all implemented, as described above. Only CIFs with an explicit list of symmetry operators are supported -- one that gives only a space group name or number, with no operator list, is read as P1 (no symmetry) since looking up operators from thousands of possible space group settings isn't implemented.</p>" +
       "<h3>Host and guest are independent layers</h3>" +
       "<p>Loading a new host CIF starts fresh, clearing any guest along with the old host. Within one loaded structure, though, host and guest stay independent: deleting or hiding atoms in one layer (Structure &gt; Edit atoms) never affects the other. \"Remove host\" and \"Remove all guests\" each ask for confirmation first, since for a CIF-based structure they permanently delete the relevant asymmetric unit atoms along with everything grown from them by symmetry, not just what happens to be currently displayed. Each only ever clears its own layer.</p>" +
@@ -27438,7 +27443,8 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
       "<p><b>Move selection</b> (Create/Move Atoms, just below Move atom) is Move atom for a whole selection: with the mode on, press on one of the selected atoms and drag, and every selected atom moves together in the plane of the screen, in one undo step, exactly as one atom does in Move atom. Pressing anywhere else still selects atoms and turns the view, so the selection can be made or changed without leaving the mode. In a structure with symmetry the move is made on the asymmetric-unit sites, as for Move atom, so the symmetry copies of the moved atoms follow them; if the selection holds several copies of the same site, only one of them is dragged and the others follow it by symmetry. Press the button again, or leave the Create/Move Atoms submenu, to turn it off.</p>" +
       "<h3>Hydrogen bonds</h3>" +
       "<p><b>Structure &gt; Hydrogen bonds</b> lists every hydrogen bond found in what is displayed, one line each: a <b>tick box</b> that shows or hides it, <b>D</b>, <b>H</b>, <b>A</b>, the <b>symmetry operator</b> that generates A from the asymmetric unit, and an <b>x</b> that deletes it. D is always the atom of the asymmetric unit and A the symmetry-generated one, so a bond that appears in many displayed copies of the structure is listed once (and all its copies follow the tick box); when A lies in the same asymmetric-unit image as D (an intramolecular bond) the operator is left empty. The list is sorted by kind, shown by the coloured bar at the left of a line (classical, weak, to a pi system, added by hand); point at a line for its distances and angle. <b>Show H bonds</b> (at the top of the submenu and in Display: one setting) draws the dashed lines; while the submenu is open the list is kept up to date even if they are not drawn. <b>Show all</b> and <b>Hide all</b> set every tick box, <b>Copy</b> puts the table (with D-H, H&middot;&middot;&middot;A, D&middot;&middot;&middot;A and the angle, esds where the atoms have them) on the clipboard, and <b>Restore (n)</b> brings back the bonds that were deleted. The ticks, the deletions and the bonds added by hand are saved with the model; the detection criteria are remembered by the app.</p>" +
-      "<p><b>Detection</b> sets what is searched for. <b>Find H bonds automatically</b> can be switched off, so that only the bonds you add are listed. <b>Donor atoms</b> are the elements an H may be bonded to (the nearest non-hydrogen neighbour); <b>Acceptor atoms</b> are the elements it may bond to. Three kinds, each with its own limits, a colour and a tick box: <b>Classical</b> (donor N, O, S, F or Cl; default H&middot;&middot;&middot;A up to 2.8 &Aring;, D&middot;&middot;&middot;A up to 3.8 &Aring;, angle D-H&middot;&middot;&middot;A at least 120&deg;), <b>Weak</b> (C-H&middot;&middot;&middot;A; 2.7 &Aring;, 3.6 &Aring;, 130&deg;) and <b>To pi systems</b> (X-H&middot;&middot;&middot;Cg, where Cg is the centroid of a planar five- or six-membered ring of C, N, O, S or Se atoms, found from the bonds; 2.9 &Aring;, 4.2 &Aring;, 120&deg;, and the H must lie within 30&deg; of the ring normal). A ring centroid is drawn as a small ball (<b>Mark the ring centroids</b>) and the bond runs from H to it. An acceptor bonded to the donor, or to an atom bonded to it, never counts. Grow, Pack, Extend and Complete through H-bonds keep their own classical criterion (that of the first kind) and are not changed by these settings. <b>Restore default criteria</b> puts everything back.</p>" +
+      "<p><b>Appearance</b> sets how the bonds are drawn. Each line has a small <b>colour box</b> that sets the colour of that one bond (it overrides the colour of its kind); <b>Same colour for all</b>, with its own colour box, draws every H bond in one colour and overrides the colours of the kinds and of single lines, which are kept and come back when it is switched off; <b>Dashes per H bond</b> (1 to 15, default 5) sets how many dashes each bond is drawn with, the gaps being as long as the dashes; <b>Line thickness</b> is the diameter of the dashes in &Aring;ngstr&ouml;ms (default 0.09); <b>Show the pi-system centroid as a sphere</b> (on by default) draws a small sphere at the ring centroid where a bond to a pi system ends; <b>Reset line colours</b> clears the colours of single lines. The colours of single lines are saved with the model, the other two settings are remembered between sessions. The whole list (ticks, deletions, bonds added by hand and line colours) is saved in the project file.</p>" +
+      "<p><b>Detection</b> sets what is searched for. <b>Find H bonds automatically</b> can be switched off, so that only the bonds you add are listed. <b>Donor atoms</b> are the elements an H may be bonded to (the nearest non-hydrogen neighbour); <b>Acceptor atoms</b> are the elements it may bond to. Three kinds, each with its own limits, a colour and a tick box: <b>Classical</b> (donor N, O, S, F or Cl; default H&middot;&middot;&middot;A up to 2.8 &Aring;, D&middot;&middot;&middot;A up to 3.8 &Aring;, angle D-H&middot;&middot;&middot;A at least 120&deg;), <b>Weak</b> (C-H&middot;&middot;&middot;A; 2.7 &Aring;, 3.6 &Aring;, 130&deg;) and <b>To pi systems</b> (X-H&middot;&middot;&middot;Cg, where Cg is the centroid of a planar five- or six-membered ring of C, N, O, S or Se atoms, found from the bonds; 2.9 &Aring;, 4.2 &Aring;, 120&deg;, and the H must lie within 30&deg; of the ring normal). A ring centroid is drawn as a small ball (<b>Show the pi-system centroid as a sphere</b>, in Appearance) and the bond runs from H to it. An acceptor bonded to the donor, or to an atom bonded to it, never counts. Grow, Pack, Extend and Complete through H-bonds keep their own classical criterion (that of the first kind) and are not changed by these settings. <b>Restore default criteria</b> puts everything back.</p>" +
       "<p><b>Add an H bond</b> adds a contact the search missed. Press the button (it turns red) and click D, then H, then A; the bond is added at once and the mode stays on for the next one (Esc or Space drops a half-finished pick). With exactly D, H and A selected, in that order, the button adds the bond immediately. For a pi system tick <b>Acceptor is a pi system</b>, click D, H and then the atoms of the ring or other pi system, and press <b>Finish</b> (or, with D, H and the ring atoms selected in that order, press the button). A centroid made with Selection &amp; geometry can also be picked as an ordinary acceptor. A bond added on one copy of the structure applies to every displayed copy, exactly like an automatic one, and is shown in its own colour; <b>x</b> removes it.</p>" +
       "<p><b>Show H-bond geometry</b> (Display, beside Show atom properties) turns on a pointer label: point at a hydrogen bond and it lists D, H and A (with the operator of A), D-H, H&middot;&middot;&middot;A, D&middot;&middot;&middot;A and the angle D-H&middot;&middot;&middot;A, and for a pi system the angle between H&middot;&middot;&middot;Cg and the ring normal.</p>" +
       "<h3>Add missing H atoms</h3>" +
@@ -27546,6 +27552,7 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
       "<li><span class='mono'>HBOND_ADD D | H | A</span> &mdash; Hydrogen bonds &gt; Add an H bond; for a pi system <span class='mono'>HBOND_ADD D | H | A1 | A2 | ...</span> (more than three atoms in all means a pi system). Each atom is written as an atom reference (name, two spaces, operator), the three separated by a space, a bar and a space.</li>" +
       "<li><span class='mono'>HBOND_HIDE</span>, <span class='mono'>HBOND_SHOW</span>, <span class='mono'>HBOND_DELETE</span> <span class='mono'>D | H | A</span> &mdash; the tick box or the x of that line of the Hydrogen bonds list. The bond is named by any one displayed copy of it.</li>" +
       "<li><span class='mono'>HBOND_SHOW_ALL</span>, <span class='mono'>HBOND_HIDE_ALL</span>, <span class='mono'>HBOND_RESTORE</span> &mdash; Show all, Hide all and Restore of that list.</li>" +
+      "<li><span class='mono'>HBOND_COLOUR #rrggbb D | H | A</span> &mdash; the colour box of that H-bond line (the bond is named as in HBOND_HIDE); <span class='mono'>HBOND_COLOUR_KIND classic|weak|pi|custom #rrggbb</span> the colour of a kind; <span class='mono'>HBOND_COLOUR_ALL #rrggbb</span> and <span class='mono'>HBOND_COLOUR_ALL_OFF</span> Appearance &gt; Same colour for all; <span class='mono'>HBOND_RESET_COLOURS</span>; <span class='mono'>HBOND_CENTROIDS_ON</span> / <span class='mono'>HBOND_CENTROIDS_OFF</span> (Appearance: show the pi-system centroid as a sphere); <span class='mono'>HBOND_DASHES n</span> and <span class='mono'>HBOND_THICKNESS d</span> (diameter in &Aring;) the Appearance settings.</li>" +
       "<li><span class='mono'>PLANE_NEW</span> &mdash; New plane (L.S. planes) through the selected atoms; <span class='mono'>PLANE_DELETE n</span> deletes plane number n and <span class='mono'>PLANES_CLEAR</span> clears them all. Planes are named in macros by their position in the list, 1 for the first.</li>" +
       "<li><span class='mono'>MEASURE_PLANE_ANGLE m n</span> &mdash; Measure &gt; Plane angle between planes m and n. <span class='mono'>MEASURE_ATOM_PLANE ref | n</span> &mdash; Measure &gt; Atom to plane for the atom ref and plane n.</li>" +
       "<li><span class='mono'>ADD_MISSING_H</span> &mdash; \"Add missing H atoms\" (the automatic button).</li>" +
