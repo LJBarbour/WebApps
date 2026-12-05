@@ -381,7 +381,7 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
 </head>
 <body>
 <header>
-  <h1>CrystalVista <small class="buildstamp" title="Version: build date and time">(09:04, 05/12/2026)</small></h1>
+  <h1>CrystalVista <small class="buildstamp" title="Version: build date and time">(17:05, 05/12/2026)</small></h1>
   <span id="fileNameBanner"></span>
   <span class="spacer"></span>
   <div class="modeseg" id="modeSeg">
@@ -22936,7 +22936,7 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
    * the folder/ZIP collection, and the "fcf" entry of FEATURES. */
   var FCF = {
     data: null, group: null, meshes: [], timer: null, ui: {}, last: null, cache: null, cid: 0, erase: { on: false, kind: "erase" },
-    cfg: { mapKind: "diff", sets: {}, styles: ["mesh", "mesh", "mesh", "mesh"], opac: [0.5, 0.5, 0.5, 0.5], show: true, mode: "solid", units: "rms", level: 4, levels: [3, 6, 10], on: [true, true, true], cols: [0x3b6fff, 0x2fbf4a, 0xff3b30], colPos: 0x2fbf4a, colNeg: 0xe03030, colNegMesh: 0xcc33cc, neg: true, opacity: 0.7, thick: 1, meshStep: 0.25, eraseTool: "blob", eraseRadius: 1.5, copiesBlob: "all", copiesBall: "this", countLevel: 2, countTool: "blob", countRadius: 2, countProbe: 1.2, countMinVol: 20, region: "all", margin: 3, step: 0.15 }
+    cfg: { mapKind: "diff", sets: {}, styles: ["mesh", "mesh", "mesh", "mesh"], opac: [0.5, 0.5, 0.5, 0.5], show: true, mode: "solid", units: "rms", level: 4, levels: [3, 6, 10], on: [true, true, true], cols: [0x3b6fff, 0x2fbf4a, 0xff3b30], colPos: 0x2fbf4a, colNeg: 0xe03030, colNegMesh: 0xcc33cc, neg: true, opacity: 0.7, thick: 1, meshStep: 0.25, eraseTool: "blob", eraseRadius: 1.5, copiesBlob: "all", copiesBall: "this", countLevel: 2, countTool: "blob", countRadius: 2, countProbe: 1.2, smallMax: 6, countMinVol: 20, region: "all", margin: 3, step: 0.15 }
   };
   /* ---- reading the .fcf ---- */
   function fcfCellOf(tags) {
@@ -23424,23 +23424,44 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
     }
     return Array.from(roots);
   }
+  /* hides every blob whose highest point is lower than a height: the small peaks that are only noise. A blob is the connected density above the lowest level that is
+     switched on (below it for the holes, when they are shown); the rule that results is an ordinary "hidden blob" rule made of the basins of those blobs. */
+  function fcfHideSmall() {
+    var D = FCF.data, C = FCF.cfg; if (!D || !D.map) { setStatus("There is no map: load a .fcf with the structure first.", true); return; }
+    var map = D.map, d = map.data, nx = map.nx, ny = map.ny, nz = map.nz, syz = ny * nz, N = nx * ny * nz, label = fcfBasins(map), maxAbs = fcfLevelAbs(C.smallMax, map), lows = [];
+    C.levels.forEach(function (lv, i) { if (C.on[i] !== false) lows.push(fcfLevelAbs(lv, map)); });
+    if (!lows.length) { setStatus("Switch on at least one level first: blobs are the density above the lowest level that is on.", true); return; }
+    var low = Math.min.apply(null, lows), seen = new Uint8Array(N), roots = new Set(), hiddenNow = new Set(), nb = 0, nh = 0, stack = [], list = [], p, i, a, b, c;
+    (fcfRuleList(D) || []).forEach(function (r) { if (r.type === "blob" && !r.shifts) r.roots.forEach(function (q) { hiddenNow.add(q); }); });
+    for (p = 0; p < N; p++) {
+      var v = d[p], s = v >= low ? 1 : (C.neg && -v >= low ? -1 : 0); if (!s || seen[p]) continue;
+      stack.length = 0; list.length = 0; stack.push(p); seen[p] = 1; var peak = 0;
+      while (stack.length) {
+        i = stack.pop(); list.push(i); var h = d[i] * s; if (h > peak) peak = h;
+        var ix = Math.floor(i / syz), iy = Math.floor((i % syz) / nz), iz = i % nz;
+        for (a = -1; a <= 1; a++) for (b = -1; b <= 1; b++) for (c = -1; c <= 1; c++) {
+          if (!a && !b && !c) continue;
+          var j = ((ix + a + nx) % nx) * syz + ((iy + b + ny) % ny) * nz + ((iz + c + nz) % nz);
+          if (seen[j] || d[j] * s < low) continue; seen[j] = 1; stack.push(j);
+        }
+      }
+      nb++;
+      if (peak < maxAbs) { nh++; for (var k = 0; k < list.length; k++) { var l = label[list[k]]; if (l >= 0 && !hiddenNow.has(l)) roots.add(l); } }
+    }
+    if (!roots.size) { setStatus(nb ? "No blob is lower than " + C.smallMax.toFixed(2) + (C.units === "rms" ? " \u00D7 rms" : " e/\u00C5\u00B3") + " (" + nb + " blobs above the lowest level, none is hidden already or all are higher)." : "There is no blob above the lowest level that is switched on.", false); return; }
+    fcfRuleList(D, true).push({ type: "blob", roots: Array.from(roots), c: [0, 0, 0], copies: "all", small: maxAbs });
+    fcfRulesUi(); fcfRedraw();
+    setStatus("Hid " + nh + " of " + nb + " blobs whose highest point is below " + C.smallMax.toFixed(2) + (C.units === "rms" ? " \u00D7 rms" : " e/\u00C5\u00B3") + ". Undo brings them back.", false);
+  }
   async function fcfEraseClick(clientX, clientY) {
     var D = FCF.data, C = FCF.cfg; if (!D || !D.map) return;
     var hit = fcfPick(clientX, clientY);
     if (!hit) { setStatus("There is no map surface under the pointer.", true); return; }
         if (FCF.erase.kind === "count") {
       var cr;
-      try {
-        if (C.countTool === "void") cr = await fcfCountVoidAt(hit.p);
-        else {
-          var rr = fcfCountVoids(C.countProbe, C.countMinVol), rho = null;
-          if (rr && !rr.error && rr.voids.length) { await fcfRefineVoids(rr); if (rr.refined) rho = rr.rho; }
-          cr = C.countTool === "ball" ? fcfCountBall(hit.p, C.countRadius, rho) : fcfCountBlob(hit, fcfLevelAbs(C.countLevel, D.diffMap), rho);
-        }
-      } catch (e) { setStatus("Electron count: " + e.message + ".", true); return; }
-      if (!cr) { setStatus("The density under the pointer is below the level to count down to.", true); return; }
-      if (cr.error) { setStatus("Electron count: " + cr.error + ".", true); return; }
-      fcfAddCount(cr); return;
+      try { cr = await fcfCountVoidAt(hit.p); } catch (e) { setStatus("SQUEEZE: " + e.message + ".", true); return; }
+      if (cr.error) { setStatus("SQUEEZE: " + cr.error + ".", true); return; }
+      var wt = fcfLowAngleText(D); setStatus(cr.text + (wt ? " " + wt : ""), !!wt); return;
     }    var rl = fcfRuleList(D, true), t0 = Date.now();
     if (C.eraseTool === "ball") rl.push({ type: "ball", c: hit.p, r: C.eraseRadius, periodic: fcfCopies() === "all" });
     else {
@@ -23464,7 +23485,7 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
   function fcfSyncModeBtns() {
     var U = FCF.ui, on = FCF.erase.on;
     [[U.eraseBtn, "erase", "Erase mode", "On: click a surface of the map to hide it. Press to turn off. (A drag still turns the view.)", "Turn on erase mode: a click on a surface of the map hides it."],
-     [U.countBtn, "count", "Count mode", "On: click a surface of the map to count its electrons. Press to turn off. (A drag still turns the view.)", "Turn on count mode: a click on a surface of the map counts its electrons."]].forEach(function (x) {
+     [U.countBtn, "count", "Count mode", "On: click a surface of the map inside a void to count the electrons of that void. Press to turn off. (A drag still turns the view.)", "Turn on count mode: a click on a surface of the map inside a void shows the SQUEEZE electron count of that void."]].forEach(function (x) {
       var b = x[0]; if (!b) return; var act = on && FCF.erase.kind === x[1];
       b.textContent = x[2]; b.title = act ? x[3] : x[4]; b.className = "btn prominent mode-btn" + (act ? " grow-active" : " ghost");
     });
@@ -23475,12 +23496,12 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
     var vp = document.getElementById("viewport"); if (vp) vp.style.cursor = on ? "crosshair" : "";
     fcfSyncModeBtns();
 
-    if (on) setStatus(FCF.erase.kind === "count" ? "Count mode: click a surface of the map to count the electrons in the blob or the ball. Nothing is hidden. Press Count mode again (or leave this submenu) to select atoms again." : "Erase mode: click a surface of the map to hide it. A drag still turns the view. Press Erase mode again (or leave this submenu) to select atoms again.", false);
+    if (on) setStatus(FCF.erase.kind === "count" ? "Count mode: click a surface of the map inside a void to see the SQUEEZE electron count of that void (the table is made by Run SQUEEZE). Nothing is hidden. Press Count mode again (or leave this submenu) to select atoms again." : "Erase mode: click a surface of the map to hide it. A drag still turns the view. Press Erase mode again (or leave this submenu) to select atoms again.", false);
   }  function fcfRulesUi() {
     var U = FCF.ui, box = U.rules, D = FCF.data; if (!box) return;
     box.innerHTML = ""; var rules = (D && fcfRuleList(D)) || [];
     rules.forEach(function (r, i) {
-      var row = el("div", "fcf-rule"), txt = r.type === "ball" ? "ball " + r.r.toFixed(1) + " \u00C5" + (r.periodic ? ", all copies" : ", this copy") : (r.type === "keep" ? "keep only, " : "hidden blob, ") + r.roots.length + " peak" + (r.roots.length === 1 ? "" : "s") + (r.type === "ball" ? "" : (r.copies === "this" ? ", this copy" : ", all copies"));
+      var row = el("div", "fcf-rule"), txt = r.small ? "small blobs, highest point below " + r.small.toFixed(2) + " e/\u00C5\u00B3 (" + r.roots.length + " peak" + (r.roots.length === 1 ? "" : "s") + ")" : r.type === "ball" ? "ball " + r.r.toFixed(1) + " \u00C5" + (r.periodic ? ", all copies" : ", this copy") : (r.type === "keep" ? "keep only, " : "hidden blob, ") + r.roots.length + " peak" + (r.roots.length === 1 ? "" : "s") + (r.type === "ball" ? "" : (r.copies === "this" ? ", this copy" : ", all copies"));
       row.appendChild(el("span", null, (i + 1) + ". " + txt)); var x = el("span", "x", "\u00D7"); x.title = "Bring this back"; x.addEventListener("click", function () { rules.splice(i, 1); fcfRulesUi(); fcfRedraw(); }); row.appendChild(x); box.appendChild(row);
     });
     if (U.undoBtn) { U.undoBtn.disabled = !rules.length; U.resetBtn.disabled = !rules.length; }
@@ -23533,206 +23554,254 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
   function fcfLowAngleText(D) {
     var L = fcfLowAngle(D); return L.fraction < 0.9 ? "The low-angle data are incomplete (" + L.have + " of " + L.expected + " allowed reflections with d above " + L.dcut + " \u00c5, " + Math.round(100 * L.fraction) + "%): the missing reflections are estimated from the density in the voids, so the count is less certain." : "";
   }
-  function fcfAddCount(row) {
-    var D = FCF.data; D.counts = D.counts || []; D.counts.push(row); if (D.counts.length > 12) D.counts.shift(); fcfCountsUi();
-    var wtxt = fcfLowAngleText(D);
-    if (row.leaked) wtxt = "The blob has spread into " + Math.round(100 * row.v / D.map.V) + "% of the cell: the level is too low to separate it from its surroundings, so the count is not meaningful (use the void or a higher level). " + wtxt;
-    setStatus(row.label + ": " + row.e.toFixed(1) + " electrons (one-pass integral " + row.raw.toFixed(1) + ") in " + row.v.toFixed(0) + " \u00C5\u00B3." + (wtxt ? " " + wtxt : ""), !!wtxt);
-  }
-  /* ---- the guest density, refined ----
-   * One pass of the difference map is only a first-order estimate: it assumes the guest changes the amplitudes of the structure factors but not their phases, and
-   * it lacks the reflections that were not measured. As in SQUEEZE and the solvent masks of other programs, the density is therefore refined, with the guest confined
-   * to the voids: the guest's structure factors Fm (the Fourier transform of its density) are added to the calculated ones, the phase of the sum is used with the
-   * observed amplitude to get a better difference, the density that results is set to zero outside the voids, and Fm is calculated again from it. The reflections that
-   * were not measured (and F(000), which is the number of electrons) are only ever given by the density inside the voids. A few cycles settle. */
-  function fcfReflArrays(D) {
-    if (D.refl && D.refl.map === D.diffMap) return D.refl;
-    var map = D.diffMap, nx = map.nx, ny = map.ny, nz = map.nz, N = nx * ny * nz, syz = ny * nz, ops = map.ops;
-    var FcRe = new Float32Array(N), FcIm = new Float32Array(N), Ao = new Float32Array(N), meas = new Uint8Array(N);
-    function ix(h, k, l) { return (((h % nx) + nx) % nx) * syz + (((k % ny) + ny) % ny) * nz + (((l % nz) + nz) % nz); }
-    for (var i = 0; i < D.n; i++) {
-      var ao = Math.sqrt(Math.max(D.fo2[i], 0)), fc = D.fc[i], ph0 = D.phi[i] * Math.PI / 180, h = D.h[i], k = D.k[i], l = D.l[i];
-      for (var s = 0; s < ops.length; s++) {
-        var R = ops[s].rot, t = ops[s].trans;
-        var hx = Math.round(R[0][0] * h + R[1][0] * k + R[2][0] * l), hy = Math.round(R[0][1] * h + R[1][1] * k + R[2][1] * l), hz = Math.round(R[0][2] * h + R[1][2] * k + R[2][2] * l);
-        var ph = ph0 - 2 * Math.PI * (h * t[0] + k * t[1] + l * t[2]), q = ix(hx, hy, hz);
-        FcRe[q] = fc * Math.cos(ph); FcIm[q] = fc * Math.sin(ph); Ao[q] = ao; meas[q] = 1;
-        q = ix(-hx, -hy, -hz); FcRe[q] = fc * Math.cos(ph); FcIm[q] = -fc * Math.sin(ph); Ao[q] = ao; meas[q] = 1;
-      }
-    }
-    D.refl = { map: D.diffMap, FcRe: FcRe, FcIm: FcIm, Ao: Ao, meas: meas }; return D.refl;
-  }
-  /* r: the result of fcfCountVoids. Adds the refined electrons to every void (v.e), the total (r.total.e) and the density itself (r.rho). */
-  async function fcfRefineVoids(r) {
-    if (!r || r.refined || !r.voids || !r.voids.length) return r;
-    var D = FCF.data, map = D.diffMap, nx = map.nx, ny = map.ny, nz = map.nz, N = nx * ny * nz, V = map.V;
-    if (N > 4300000) { r.note = "The map grid is too large to refine the guest density (" + N + " points): the counts are single-pass values."; return r; }
-    var A = fcfReflArrays(D), keep = {}, omega = new Uint8Array(N), q, it;
-    r.voids.forEach(function (v) { keep[v.id] = true; });
-    for (q = 0; q < N; q++) if (r.lab[q] >= 0 && keep[r.lab[q]]) omega[q] = 1;
-    var FmRe = new Float32Array(N), FmIm = new Float32Array(N), gRe = new Float32Array(N), gIm = new Float32Array(N), rho = new Float32Array(N), hist = [], stable = 0, prev = null;
-    for (it = 0; it < 60; it++) {
-      for (q = 0; q < N; q++) {
-        if (A.meas[q]) {
-          var tr = A.FcRe[q] + FmRe[q], ti = A.FcIm[q] + FmIm[q], a = Math.sqrt(tr * tr + ti * ti);
-          if (a < 1e-9) { tr = A.FcRe[q]; ti = A.FcIm[q]; a = Math.sqrt(tr * tr + ti * ti) || 1; }
-          var sc0 = A.Ao[q] / a; gRe[q] = tr * sc0 - A.FcRe[q]; gIm[q] = ti * sc0 - A.FcIm[q];
-        } else { gRe[q] = FmRe[q]; gIm[q] = FmIm[q]; }
-      }
-      fcfFft3(gRe, gIm, nx, ny, nz); /* V times the density */
-      var cnt = 0; for (q = 0; q < N; q++) { if (omega[q]) { rho[q] = gRe[q] / V; cnt += rho[q]; } else rho[q] = 0; }
-      gRe.set(rho); gIm.fill(0); fcfFft3(gRe, gIm, nx, ny, nz);
-      var sc = V / N; for (q = 0; q < N; q++) { FmRe[q] = gRe[q] * sc; FmIm[q] = -gIm[q] * sc; }
-      var c = cnt * V / N; hist.push(c);
-      if (prev !== null && Math.abs(c - prev) <= 0.002 * Math.abs(c) + 0.02) stable++; else stable = 0; prev = c;
-      if (stable >= 3 && it >= 8) break;
-      if (it % 3 === 2) { setStatus("Refining the guest density in the voids: cycle " + (it + 1) + ", " + c.toFixed(1) + " electrons so far ...", false); await new Promise(function (res) { setTimeout(res, 0); }); }
-    }
-    var acc = {}; r.voids.forEach(function (v) { acc[v.id] = 0; });
-    for (q = 0; q < N; q++) if (omega[q]) acc[r.lab[q]] += rho[q];
-    var dv = V / N, tot = 0; r.voids.forEach(function (v) { v.eSingle = v.raw; v.e = acc[v.id] * dv; tot += v.e; });
-    r.total.eSingle = r.total.raw; r.total.e = tot; r.rho = rho; r.refined = true; r.iterations = hist.length; r.history = hist; r.converged = stable >= 3;
-    return r;
-  }
-  function fcfDimsOf(map) { return map.nx * map.ny * map.nz; }
-  /* the connected blob around a click, down to a lower level than the one that is drawn; confined to the voids when they are known */
-  function fcfCountBlob(hit, level, rho) {
-    var D = FCF.data, map = D.diffMap, idx = fcfFracIdx(map), d = map.data, nx = map.nx, ny = map.ny, nz = map.nz, syz = ny * nz, s = hit.sign, dv = fcfVoxelVolume(map);
-    var start = idx(hit.p[0], hit.p[1], hit.p[2]), seen = new Uint8Array(nx * ny * nz), stack = [], sum = 0, sumR = 0, n = 0, a, b, c;
-    /* the blob stays inside the free space of the structure (the probe setting of Count voids): at a low level it can then only fill its void, and cannot leak through the noise around the atoms */
-    var vm = null; try { var vr0 = fcfCountVoids(FCF.cfg.countProbe, FCF.cfg.countMinVol); if (vr0 && vr0.lab) vm = vr0.lab; } catch (e0) { vm = null; }
-    if (d[start] * s < level) { var bv = -Infinity, bj = start, ix0 = Math.floor(start / syz), iy0 = Math.floor((start % syz) / nz), iz0 = start % nz;
-      for (a = -1; a <= 1; a++) for (b = -1; b <= 1; b++) for (c = -1; c <= 1; c++) { var j = ((ix0 + a + nx) % nx) * syz + ((iy0 + b + ny) % ny) * nz + ((iz0 + c + nz) % nz); if (d[j] * s > bv) { bv = d[j] * s; bj = j; } }
-      start = bj; }
-    if (d[start] * s < level) return null;
-    if (vm && vm[start] < 0) vm = null; /* the click is not in free space: no confinement */
-    stack.push(start); seen[start] = 1;
-    while (stack.length && n < 6000000) {
-      var i = stack.pop(); n++; sum += d[i]; if (rho) sumR += rho[i];
-      var ix = Math.floor(i / syz), iy = Math.floor((i % syz) / nz), iz = i % nz;
-      for (a = -1; a <= 1; a++) for (b = -1; b <= 1; b++) for (c = -1; c <= 1; c++) {
-        if (!a && !b && !c) continue;
-        var j2 = ((ix + a + nx) % nx) * syz + ((iy + b + ny) % ny) * nz + ((iz + c + nz) % nz);
-        if (seen[j2] || d[j2] * s < level || (vm && vm[j2] < 0)) continue; seen[j2] = 1; stack.push(j2);
-      }
-    }
-    var raw = sum * dv, vr = n * dv, refined = !!(rho && vm), e = refined ? sumR * dv : raw / (1 - Math.min(0.9, vr / map.V));
-    return { leaked: vr > 0.25 * map.V, label: (s > 0 ? "blob" : "hole") + (vr > 0.25 * map.V ? " (leaked)" : "") + (vm ? " in the void," : "") + " down to " + level.toFixed(2) + " e/\u00C5\u00B3", raw: raw, e: e, v: vr, refined: refined };
-  }
-  function fcfCountBall(c0, r, rho) {
-    var D = FCF.data, map = D.diffMap, M = map.M, nx = map.nx, ny = map.ny, nz = map.nz, syz = ny * nz, d = map.data, dv = fcfVoxelVolume(map);
-    var fz0 = c0[2] / M[2][2], fy0 = (c0[1] - M[1][2] * fz0) / M[1][1], fx0 = (c0[0] - M[0][1] * fy0 - M[0][2] * fz0) / M[0][0];
-    var A = [M[0][0], 0, 0], B = [M[0][1], M[1][1], 0], C = [M[0][2], M[1][2], M[2][2]];
+  /* ---- SQUEEZE: the electrons in the voids ----
+   * A port of PySqueeze, which re-implements PLATON/SQUEEZE (A.L. Spek, Acta Cryst. C71 (2015) 9-18; read from platon.f), and was checked against a PLATON run.
+   *  1. Void search: a grid of step probe/6 (even counts); a grid point is a possible centre of the probe when it is farther than (van der Waals radius + probe) from every atom; the void is every grid point within one probe radius of such a centre; voids are separated by a periodic flood fill.
+   *  2. The void is put on a power-of-two FFT grid (nearest void point; exact ties count by the share of void neighbours, so that symmetry-equivalent voids
+   *     get identical volumes and electrons).
+   *  3. Loop: Fo is scaled to |Fc + eps Fs| (d > 2.5 A reflections), eps = 0, then 2 (1 if centrosymmetric), then 1; the coefficient is Fo Fcs/|Fcs| - Fc;
+   *     reflections that were not measured (sin(theta)/lambda up to 0.25, no systematic absences) get the previous Fs; the map is the FFT of F(000) + coefficients;
+   *     the electrons of a void are the sum of its map (counted only when positive) and the positive voxels of all voids give Fs for the next cycle.
+   *     Stop when F(000) of the solvent changes by < 0.1 x the number of operators, is > 1, and R(F) gains < 0.0002 (at most 15 cycles).
+   * The structure factors come from the .fcf (LIST 6: |Fc| and phase, expanded with the symmetry operators and Friedel's law), so no atomic scattering factors are needed. */
+  /* the van der Waals radii are CrystalVista's own: those of the Elements panel (state.radii, when an element has been changed there), else the defaults K.vdw */
+  function sqzRadius(el) { return (state.radii && state.radii.hasOwnProperty(el)) ? state.radii[el] : K.vdw(el); }
+  function sqzPlanes(map) { /* distances between the planes of the cell: how far a sphere reaches in grid steps */
+    var M = map.M, A = [M[0][0], 0, 0], B = [M[0][1], M[1][1], 0], C = [M[0][2], M[1][2], M[2][2]];
     function cr(u, v) { return [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; }
     function len(u) { return Math.sqrt(u[0] * u[0] + u[1] * u[1] + u[2] * u[2]); }
-    var hA = map.V / len(cr(B, C)), hB = map.V / len(cr(C, A)), hC = map.V / len(cr(A, B));
-    var rx = Math.ceil(r / hA * nx) + 1, ry = Math.ceil(r / hB * ny) + 1, rz = Math.ceil(r / hC * nz) + 1, sum = 0, sumR = 0, n = 0, r2 = r * r;
-    var ix0 = Math.round(fx0 * nx), iy0 = Math.round(fy0 * ny), iz0 = Math.round(fz0 * nz);
-    for (var i = ix0 - rx; i <= ix0 + rx; i++) for (var j = iy0 - ry; j <= iy0 + ry; j++) for (var k = iz0 - rz; k <= iz0 + rz; k++) {
-      var fx = i / nx - fx0, fy = j / ny - fy0, fz = k / nz - fz0;
-      var x = M[0][0] * fx + M[0][1] * fy + M[0][2] * fz, y = M[1][1] * fy + M[1][2] * fz, z = M[2][2] * fz;
-      if (x * x + y * y + z * z > r2) continue;
-      var q = (((i % nx) + nx) % nx) * syz + (((j % ny) + ny) % ny) * nz + (((k % nz) + nz) % nz);
-      sum += d[q]; if (rho) sumR += rho[q]; n++;
-    }
-    var raw = sum * dv, vr = n * dv;
-    return { label: "ball " + r.toFixed(1) + " \u00C5" + (rho ? " (in the voids)" : ""), raw: raw, e: rho ? sumR * dv : raw / (1 - Math.min(0.9, vr / map.V)), v: vr, refined: !!rho };
+    return [map.V / len(cr(B, C)), map.V / len(cr(C, A)), map.V / len(cr(A, B))];
   }
-  /* the space the host leaves free: every grid point farther than (van der Waals radius + probe) from every atom, split into separate voids */
-  function fcfCountVoids(probe, minVol) {
-    var D = FCF.data, map = D.diffMap, M = map.M, nx = map.nx, ny = map.ny, nz = map.nz, syz = ny * nz, N = nx * ny * nz, d = map.data, dv = fcfVoxelVolume(map);
-    var asuAll = (state.cifAsymUnit || []).filter(function (a) { return !a.isGuestAsu; }), ops = map.ops || state.cifSymops || [];
-    /* atoms with an occupancy under 0.5 are a modelled guest or solvent (the .fcf of a guest-omitted refinement does not have them either): they must not fill the void that is to be counted */
-    var asu = asuAll.filter(function (a) { return !(a.occ != null && a.occ < 0.5); }), skippedAtoms = asuAll.length - asu.length;
+  /* step 1: the voids on the probe grid. Returns { N, lab (1..nv, 0 = not void), nv } */
+  function sqzFindVoids(D, probe) {
+    var map = D.diffMap, M = map.M, cell = map.cell, ops = map.ops || state.cifSymops || [], i, j, k, o;
+    var asuAll = (state.cifAsymUnit || []).filter(function (a) { return !a.isGuestAsu; }), asu = asuAll.filter(function (a) { return !(a.occ != null && a.occ < 0.5); });
     if (!asu.length) return { error: "there are no atoms to take the free space from" };
-    var ckey = "c3:" + probe + ":" + minVol + ":" + ops.length + ":" + asu.length + ":" + skippedAtoms + ":" + asu.reduce(function (t, a) { return t + a.fx * 1.1 + a.fy * 1.3 + a.fz * 1.7; }, 0).toFixed(4);
-    if (D.voidCache && D.voidCache.key === ckey) return D.voidCache.res; /* the same mask is reused by the clicks that count a void */
-    var blocked = new Uint8Array(N), A = [M[0][0], 0, 0], B = [M[0][1], M[1][1], 0], C = [M[0][2], M[1][2], M[2][2]];
-    function cr(u, v) { return [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; }
-    function len(u) { return Math.sqrt(u[0] * u[0] + u[1] * u[1] + u[2] * u[2]); }
-    var hA = map.V / len(cr(B, C)), hB = map.V / len(cr(C, A)), hC = map.V / len(cr(A, B)), seenPos = {};
+    var step = probe / 6, N = [cell.a, cell.b, cell.c].map(function (x) { return Math.max(6, Math.round(x / (2 * step)) * 2); });
+    var nx = N[0], ny = N[1], nz = N[2], syz = ny * nz, NT = nx * ny * nz, pl = sqzPlanes(map), blocked = new Uint8Array(NT), seen = {};
+    function wrap(v, n) { return ((v % n) + n) % n; }
     asu.forEach(function (at) {
-      var R = K.vdw(at.el) + probe, R2 = R * R, rx = Math.ceil(R / hA * nx) + 1, ry = Math.ceil(R / hB * ny) + 1, rz = Math.ceil(R / hC * nz) + 1;
+      var R = sqzRadius(at.el) + probe, R2 = R * R, rx = Math.ceil(R / pl[0] * nx) + 1, ry = Math.ceil(R / pl[1] * ny) + 1, rz = Math.ceil(R / pl[2] * nz) + 1;
       ops.forEach(function (op) {
         var g = K.applySymop(op, [at.fx, at.fy, at.fz]), fx0 = g[0] - Math.floor(g[0]), fy0 = g[1] - Math.floor(g[1]), fz0 = g[2] - Math.floor(g[2]);
-        var key = at.el + ":" + fx0.toFixed(3) + "," + fy0.toFixed(3) + "," + fz0.toFixed(3); if (seenPos[key]) return; seenPos[key] = 1; /* an atom on a special position once */
+        var key = at.el + ":" + fx0.toFixed(3) + "," + fy0.toFixed(3) + "," + fz0.toFixed(3); if (seen[key]) return; seen[key] = 1; /* a special position once */
         var ix0 = Math.round(fx0 * nx), iy0 = Math.round(fy0 * ny), iz0 = Math.round(fz0 * nz);
-        for (var i = ix0 - rx; i <= ix0 + rx; i++) for (var j = iy0 - ry; j <= iy0 + ry; j++) for (var k = iz0 - rz; k <= iz0 + rz; k++) {
-          var fx = i / nx - fx0, fy = j / ny - fy0, fz = k / nz - fz0;
+        for (var a = ix0 - rx; a <= ix0 + rx; a++) for (var b = iy0 - ry; b <= iy0 + ry; b++) for (var c = iz0 - rz; c <= iz0 + rz; c++) {
+          var fx = a / nx - fx0, fy = b / ny - fy0, fz = c / nz - fz0;
           var x = M[0][0] * fx + M[0][1] * fy + M[0][2] * fz, y = M[1][1] * fy + M[1][2] * fz, z = M[2][2] * fz;
-          if (x * x + y * y + z * z <= R2) blocked[(((i % nx) + nx) % nx) * syz + (((j % ny) + ny) % ny) * nz + (((k % nz) + nz) % nz)] = 1;
+          if (x * x + y * y + z * z < R2) blocked[wrap(a, nx) * syz + wrap(b, ny) * nz + wrap(c, nz)] = 1;
         }
       });
     });
-    /* what is counted is the volume the probe can cover, as in SQUEEZE and the void volumes of other programs: every point within the probe radius of a place where the
-       centre of the probe fits. Spheres are put only around the edge of that centre region (the points inside are covered by their own spheres), so this stays fast. */
-    var region = new Uint8Array(N), offs = [], rxs = Math.ceil(probe / hA * nx) + 1, rys = Math.ceil(probe / hB * ny) + 1, rzs = Math.ceil(probe / hC * nz) + 1, p2 = probe * probe, di, dj, dk, o;
-    for (di = -rxs; di <= rxs; di++) for (dj = -rys; dj <= rys; dj++) for (dk = -rzs; dk <= rzs; dk++) {
-      var gx = di / nx, gy = dj / ny, gz = dk / nz, qx = M[0][0] * gx + M[0][1] * gy + M[0][2] * gz, qy = M[1][1] * gy + M[1][2] * gz, qz = M[2][2] * gz;
-      if (qx * qx + qy * qy + qz * qz <= p2) offs.push(di, dj, dk);
+    /* PLATON's void definition (PLA121, SOLV mode): two centres belong to one void when they lie within one probe radius of each other (not when their cells touch);
+       voids are numbered in the order of the first centre met in a scan of the grid; each void then takes the grid points within one probe of its centres that no earlier
+       void has taken. Single-centre pockets next to a big void therefore stay separate voids, as in PLATON. */
+    var offs = [], rxs = Math.ceil(probe / pl[0] * nx) + 1, rys = Math.ceil(probe / pl[1] * ny) + 1, rzs = Math.ceil(probe / pl[2] * nz) + 1, p2 = probe * probe;
+    for (i = -rxs; i <= rxs; i++) for (j = -rys; j <= rys; j++) for (k = -rzs; k <= rzs; k++) {
+      var gx = i / nx, gy = j / ny, gz = k / nz, qx = M[0][0] * gx + M[0][1] * gy + M[0][2] * gz, qy = M[1][1] * gy + M[1][2] * gz, qz = M[2][2] * gz;
+      if (qx * qx + qy * qy + qz * qz <= p2) offs.push(i, j, k);
     }
-    var ix2, iy2, iz2, p0;
-    for (ix2 = 0; ix2 < nx; ix2++) for (iy2 = 0; iy2 < ny; iy2++) for (iz2 = 0; iz2 < nz; iz2++) {
-      p0 = ix2 * syz + iy2 * nz + iz2; if (blocked[p0]) continue; region[p0] = 1;
-      var xm = ((ix2 - 1 + nx) % nx) * syz + iy2 * nz + iz2, xp = ((ix2 + 1) % nx) * syz + iy2 * nz + iz2, ym = ix2 * syz + ((iy2 - 1 + ny) % ny) * nz + iz2, yp = ix2 * syz + ((iy2 + 1) % ny) * nz + iz2, zm = ix2 * syz + iy2 * nz + (iz2 - 1 + nz) % nz, zp = ix2 * syz + iy2 * nz + (iz2 + 1) % nz;
-      if (!(blocked[xm] || blocked[xp] || blocked[ym] || blocked[yp] || blocked[zm] || blocked[zp])) continue;
-      for (o = 0; o < offs.length; o += 3) region[(((ix2 + offs[o]) % nx + nx) % nx) * syz + (((iy2 + offs[o + 1]) % ny + ny) % ny) * nz + (((iz2 + offs[o + 2]) % nz + nz) % nz)] = 1;
-    }
-    for (p0 = 0; p0 < N; p0++) blocked[p0] = region[p0] ? 0 : 1;
-    /* separate voids: periodic flood fill over the free grid points */    var lab = new Int32Array(N).fill(-1), comps = [], stack = [], i, nfree = 0;
-    for (i = 0; i < N; i++) {
-      if (blocked[i] || lab[i] >= 0) continue;
-      var id = comps.length, cnt = 0, sum = 0, sc = [0, 0, 0], ss = [0, 0, 0]; lab[i] = id; stack.length = 0; stack.push(i);
-      while (stack.length) {
-        var p = stack.pop(); cnt++; sum += d[p];
-        var ix = Math.floor(p / syz), iy = Math.floor((p % syz) / nz), iz = p % nz, ang;
-        ang = 2 * Math.PI * ix / nx; sc[0] += Math.cos(ang); ss[0] += Math.sin(ang); ang = 2 * Math.PI * iy / ny; sc[1] += Math.cos(ang); ss[1] += Math.sin(ang); ang = 2 * Math.PI * iz / nz; sc[2] += Math.cos(ang); ss[2] += Math.sin(ang);
-        var nb = [((ix + 1) % nx) * syz + iy * nz + iz, ((ix - 1 + nx) % nx) * syz + iy * nz + iz, ix * syz + ((iy + 1) % ny) * nz + iz, ix * syz + ((iy - 1 + ny) % ny) * nz + iz, ix * syz + iy * nz + (iz + 1) % nz, ix * syz + iy * nz + (iz - 1 + nz) % nz];
-        for (var q = 0; q < 6; q++) { var j2 = nb[q]; if (blocked[j2] || lab[j2] >= 0) continue; lab[j2] = id; stack.push(j2); }
+    var todo = new Uint8Array(NT), p, ncen = 0, lab = new Int32Array(NT), nv = 0, comp, head, q, qi, qj, qk, r, ci;
+    for (p = 0; p < NT; p++) if (!blocked[p]) { todo[p] = 1; ncen++; }
+    for (p = 0; p < NT; p++) {
+      if (!todo[p]) continue;
+      nv++; todo[p] = 0; comp = [p]; head = 0;
+      while (head < comp.length) {
+        q = comp[head++]; qi = Math.floor(q / syz); qj = Math.floor((q % syz) / nz); qk = q % nz;
+        for (o = 0; o < offs.length; o += 3) {
+          r = wrap(qi + offs[o], nx) * syz + wrap(qj + offs[o + 1], ny) * nz + wrap(qk + offs[o + 2], nz);
+          if (todo[r]) { todo[r] = 0; comp.push(r); }
+        }
       }
-      var cen = [0, 1, 2].map(function (e) { var r = Math.sqrt(sc[e] * sc[e] + ss[e] * ss[e]) / cnt; return r > 0.2 ? (((Math.atan2(ss[e], sc[e]) / (2 * Math.PI)) % 1) + 1) % 1 : null; });
-      comps.push({ id: id, n: cnt, raw: sum * dv, v: cnt * dv, cen: cen }); nfree += cnt;
+      for (ci = 0; ci < comp.length; ci++) {
+        q = comp[ci]; qi = Math.floor(q / syz); qj = Math.floor((q % syz) / nz); qk = q % nz;
+        for (o = 0; o < offs.length; o += 3) {
+          r = wrap(qi + offs[o], nx) * syz + wrap(qj + offs[o + 1], ny) * nz + wrap(qk + offs[o + 2], nz);
+          if (!lab[r]) lab[r] = nv;
+        }
+      }
     }
-    var keep = comps.filter(function (c) { return c.v >= minVol; });
-    var fkeep = keep.reduce(function (s, c) { return s + c.v; }, 0) / map.V, rawTot = keep.reduce(function (s, c) { return s + c.raw; }, 0), Ntot = rawTot / (1 - Math.min(0.9, fkeep));
-    keep.forEach(function (c) { c.e = c.raw + Ntot * c.v / map.V; });
-    keep.sort(function (p, q) { return q.v - p.v; });
-    var res = { voids: keep, total: { raw: rawTot, e: Ntot, v: fkeep * map.V }, ignored: comps.length - keep.length, lab: lab, skippedAtoms: skippedAtoms };
-    D.voidCache = { key: ckey, res: res }; return res;
+    return { N: N, lab: lab, nv: nv, ncen: ncen };
   }
-  /* the void that contains a point (or lies next to it): its electrons, with the guest density refined as for Count voids */
-  async function fcfCountVoidAt(p) {
-    var D = FCF.data, C = FCF.cfg, map = D.diffMap, r = fcfCountVoids(C.countProbe, C.countMinVol); if (r.error) return { error: r.error };
-    await fcfRefineVoids(r);
-    var nx = map.nx, ny = map.ny, nz = map.nz, syz = ny * nz, idx = fcfFracIdx(map)(p[0], p[1], p[2]), L = r.lab[idx];
-    if (L < 0) { var ix0 = Math.floor(idx / syz), iy0 = Math.floor((idx % syz) / nz), iz0 = idx % nz;
-      for (var a = -3; a <= 3 && L < 0; a++) for (var b = -3; b <= 3 && L < 0; b++) for (var c = -3; c <= 3; c++) { var l2 = r.lab[((ix0 + a + nx) % nx) * syz + ((iy0 + b + ny) % ny) * nz + ((iz0 + c + nz) % nz)]; if (l2 >= 0) { L = l2; break; } } }
-    if (L < 0) return { error: "the point is inside the zone that the atoms and the probe exclude: use a smaller probe, or delete atoms that sit in the void (a modelled guest)" };
-    var v = r.voids.filter(function (x) { return x.id === L; })[0];
-    if (!v) return { error: "that void is smaller than " + C.countMinVol + " \u00c5\u00b3 and is not counted" };
-    return { label: "void" + (v.cen.every(function (x) { return x !== null; }) ? " at " + v.cen.map(function (x) { return (x >= 0.995 ? 0 : x).toFixed(2); }).join(", ") : ""), raw: v.raw, e: v.e, v: v.v, refined: !!r.refined };
+  /* step 2: the void on the FFT grid (Mg = its size). lab = void number of the nearest void point, w = share of void among the nearest points when it is a tie */
+  function sqzRemap(vf, Mg) {
+    var N = vf.N, ax = [0, 1, 2].map(function (e) {
+      var Mn = Mg[e], Nn = N[e], i0 = new Int32Array(Mn), i1 = new Int32Array(Mn), tie = new Uint8Array(Mn);
+      for (var i = 0; i < Mn; i++) { var x = i * Nn / Mn, lo = Math.floor(x + 1e-9), t = Math.abs(x - lo - 0.5) < 1e-9, h = Math.floor(x + 0.5); i0[i] = (((t ? lo : h) % Nn) + Nn) % Nn; i1[i] = (((t ? lo + 1 : h) % Nn) + Nn) % Nn; tie[i] = t ? 1 : 0; }
+      return { i0: i0, i1: i1, tie: tie };
+    });
+    var mx = Mg[0], my = Mg[1], mz = Mg[2], lab = new Int32Array(mx * my * mz), w = new Float64Array(mx * my * mz), nyz = N[1] * N[2], nz = N[2], vl = vf.lab;
+    for (var ix = 0; ix < mx; ix++) for (var iy = 0; iy < my; iy++) for (var iz = 0; iz < mz; iz++) {
+      var frac = 0, L0 = 0;
+      for (var bx = 0; bx < 2; bx++) {
+        var wx = ax[0].tie[ix] ? 0.5 : (bx ? 0 : 1); if (!wx) continue; var jx = (bx ? ax[0].i1[ix] : ax[0].i0[ix]) * nyz;
+        for (var by = 0; by < 2; by++) {
+          var wy = ax[1].tie[iy] ? 0.5 : (by ? 0 : 1); if (!wy) continue; var jy = (by ? ax[1].i1[iy] : ax[1].i0[iy]) * nz;
+          for (var bz = 0; bz < 2; bz++) {
+            var wz = ax[2].tie[iz] ? 0.5 : (bz ? 0 : 1); if (!wz) continue;
+            var v = vl[jx + jy + (bz ? ax[2].i1[iz] : ax[2].i0[iz])];
+            if (v > 0) { frac += wx * wy * wz; if (!L0) L0 = v; }
+          }
+        }
+      }
+      var q = (ix * my + iy) * mz + iz; if (L0 && frac > 0) { lab[q] = L0; w[q] = frac; }
+    }
+    return { lab: lab, w: w };
   }
+  function sqzAbsent(h, k, l, ops) { /* systematic absence: an operator that keeps h and has a non-integer h.t */
+    for (var q = 0; q < ops.length; q++) {
+      var R = ops[q].rot, t = ops[q].trans;
+      if (Math.round(R[0][0] * h + R[1][0] * k + R[2][0] * l) === h && Math.round(R[0][1] * h + R[1][1] * k + R[2][1] * l) === k && Math.round(R[0][2] * h + R[1][2] * k + R[2][2] * l) === l) {
+        var x = h * t[0] + k * t[1] + l * t[2]; if (Math.abs(x - Math.round(x)) > 1e-6) return true;
+      }
+    }
+    return false;
+  }
+  /* the reflections on the FFT grid: measured ones (from the .fcf, expanded with the operators and Friedel's law) and missing ones up to sin(theta)/lambda 0.25 */
+  function sqzReflections(D, stlMissing) {
+    var map = D.diffMap, ops = map.ops, ns = ops.length, M = map.M, V = map.V, cell = map.cell, i, s;
+    var a = [M[0][0], 0, 0], b = [M[0][1], M[1][1], 0], cc = [M[0][2], M[1][2], M[2][2]];
+    function cross(u, v) { return [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; }
+    var as = cross(b, cc).map(function (x) { return x / V; }), bs = cross(cc, a).map(function (x) { return x / V; }), cs = cross(a, b).map(function (x) { return x / V; });
+    function stlOf(h, k, l) { var x = h * as[0] + k * bs[0] + l * cs[0], y = h * as[1] + k * bs[1] + l * cs[1], z = h * as[2] + k * bs[2] + l * cs[2]; return 0.5 * Math.sqrt(x * x + y * y + z * z); }
+    var cap = D.n * ns * 2, eh = new Int32Array(cap), ek = new Int32Array(cap), el = new Int32Array(cap), eRe = new Float64Array(cap), eIm = new Float64Array(cap), eAo = new Float64Array(cap), eSg = new Float64Array(cap), ne = 0, hmax = [0, 0, 0], nabs = 0;
+    for (i = 0; i < D.n; i++) {
+      var h = D.h[i], k = D.k[i], l = D.l[i];
+      if (sqzAbsent(h, k, l, ops)) { nabs++; continue; } /* Fc is zero there: Fo Fc/|Fc| would only turn noise into a phase */
+      var ao = Math.sqrt(Math.max(D.fo2[i], 0)), sg = ao > 0 ? D.sig[i] / (2 * ao) : Math.sqrt(Math.max(D.sig[i], 0)), fc = D.fc[i], ph0 = D.phi[i] * Math.PI / 180;
+      for (s = 0; s < ns; s++) {
+        var R = ops[s].rot, t = ops[s].trans;
+        var hx = Math.round(R[0][0] * h + R[1][0] * k + R[2][0] * l), hy = Math.round(R[0][1] * h + R[1][1] * k + R[2][1] * l), hz = Math.round(R[0][2] * h + R[1][2] * k + R[2][2] * l);
+        var ph = ph0 - 2 * Math.PI * (h * t[0] + k * t[1] + l * t[2]), c = Math.cos(ph), sn = Math.sin(ph);
+        for (var fr = 0; fr < 2; fr++) { /* the reflection and its Friedel mate */
+          eh[ne] = fr ? -hx : hx; ek[ne] = fr ? -hy : hy; el[ne] = fr ? -hz : hz; eRe[ne] = fc * c; eIm[ne] = fr ? -fc * sn : fc * sn; eAo[ne] = ao; eSg[ne] = sg;
+          if (Math.abs(eh[ne]) > hmax[0]) hmax[0] = Math.abs(eh[ne]); if (Math.abs(ek[ne]) > hmax[1]) hmax[1] = Math.abs(ek[ne]); if (Math.abs(el[ne]) > hmax[2]) hmax[2] = Math.abs(el[ne]); ne++;
+        }
+      }
+    }
+    var L = [cell.a, cell.b, cell.c], hm = L.map(function (x) { return Math.ceil(2 * stlMissing * x) + 1; });
+    var missing = [];
+    for (var h2 = -hm[0]; h2 <= hm[0]; h2++) for (var k2 = -hm[1]; k2 <= hm[1]; k2++) for (var l2 = -hm[2]; l2 <= hm[2]; l2++) {
+      if (!h2 && !k2 && !l2) continue; if (stlOf(h2, k2, l2) > stlMissing || sqzAbsent(h2, k2, l2, ops)) continue;
+      missing.push(h2, k2, l2); if (Math.abs(h2) > hmax[0]) hmax[0] = Math.abs(h2); if (Math.abs(k2) > hmax[1]) hmax[1] = Math.abs(k2); if (Math.abs(l2) > hmax[2]) hmax[2] = Math.abs(l2);
+    }
+    /* the FFT grid: the smallest power of two above 3 x the cell edge (16 to 256), doubled if the indices need it */
+    var Mg = L.map(function (x, e) { var Mi = 16; for (var j = 4; j <= 8; j++) { Mi = Math.pow(2, j); if (x * 3 < Mi) break; } return Mi < 2 * hmax[e] + 1 ? Mi * 2 : Mi; });
+    var mx = Mg[0], my = Mg[1], mz = Mg[2], NG = mx * my * mz, flag = new Uint8Array(NG), fcRe = new Float64Array(NG), fcIm = new Float64Array(NG), ao2 = new Float64Array(NG), sg2 = new Float64Array(NG);
+    function qOf(h, k, l) { return ((((h % mx) + mx) % mx) * my + (((k % my) + my) % my)) * mz + (((l % mz) + mz) % mz); }
+    for (i = 0; i < ne; i++) { var q = qOf(eh[i], ek[i], el[i]); flag[q] = 1; fcRe[q] = eRe[i]; fcIm[q] = eIm[i]; ao2[q] = eAo[i]; sg2[q] = eSg[i]; }
+    var nmeas = 0, nmiss = 0;
+    for (i = 0; i < missing.length; i += 3) { var q2 = qOf(missing[i], missing[i + 1], missing[i + 2]); if (!flag[q2]) { flag[q2] = 2; nmiss++; } }
+    var pts = []; for (i = 0; i < NG; i++) if (flag[i]) { pts.push(i); if (flag[i] === 1) nmeas++; }
+    pts = Int32Array.from(pts);
+    var np = pts.length, stl = new Float64Array(np);
+    for (i = 0; i < np; i++) {
+      var qq = pts[i], iz = qq % mz, iy = ((qq - iz) / mz) % my, ix = (qq - iz - iy * mz) / (my * mz);
+      stl[i] = stlOf(ix <= mx / 2 ? ix : ix - mx, iy <= my / 2 ? iy : iy - my, iz <= mz / 2 ? iz : iz - mz);
+    }
+    return { Mg: Mg, NG: NG, pts: pts, np: np, stl: stl, flag: flag, fcRe: fcRe, fcIm: fcIm, ao: ao2, sg: sg2, nmeas: nmeas / 2, nmiss: nmiss / 2, nabs: nabs };
+  }
+  /* steps 3-4: the loop. Returns { voids: [{ nr, v, e, cen }], total, history, ... } */
+  async function sqzRun(probe, progress) {
+    var D = FCF.data, map = D.diffMap, ops = map.ops, V = map.V, i, q, p;
+    var vf = sqzFindVoids(D, probe); if (vf.error) return { error: vf.error };
+    if (!vf.nv) return { error: "no void was found with a probe of " + probe.toFixed(2) + " Å" };
+    var R = sqzReflections(D, 0.25), Mg = R.Mg, NG = R.NG, mx = Mg[0], my = Mg[1], mz = Mg[2], rm = sqzRemap(vf, Mg), pts = R.pts, np = R.np;
+    var vlist = []; for (q = 0; q < NG; q++) if (rm.lab[q] > 0) vlist.push(q); vlist = Int32Array.from(vlist);
+    var centric = ops.some(function (op) { var r = op.rot; return r[0][0] === -1 && r[1][1] === -1 && r[2][2] === -1 && !r[0][1] && !r[0][2] && !r[1][0] && !r[1][2] && !r[2][0] && !r[2][1] && op.trans.every(function (t) { return Math.abs(t - Math.round(t)) < 1e-6; }); });
+    var nsym = ops.length, nv = vf.nv, gRe = new Float64Array(NG), gIm = new Float64Array(NG), dRe = new Float64Array(NG), dIm = new Float64Array(NG);
+    var fsRe = new Float64Array(np), fsIm = new Float64Array(np), fs000 = 0, fsold = 0, rfsod = 999, nloop = 0, nloopm = 15, history = [], net = new Float64Array(nv + 1), wsum = new Float64Array(nv + 1), rfs = 0, rf = 0;
+    var isM = new Uint8Array(np), usel = new Uint8Array(np); for (i = 0; i < np; i++) { isM[i] = R.flag[pts[i]] === 1 ? 1 : 0; usel[i] = isM[i] && R.stl[i] > 0.2 ? 1 : 0; }
+    while (nloop < nloopm) {
+      nloop++;
+      var eps = nloop === 1 ? 0 : (nloop === 2 ? (centric ? 1 : 2) : 1), sumA = 0, sumO = 0;
+      for (i = 0; i < np; i++) if (usel[i]) { q = pts[i]; var tr = R.fcRe[q] + eps * fsRe[i], ti = R.fcIm[q] + eps * fsIm[i]; sumA += Math.sqrt(tr * tr + ti * ti); sumO += R.ao[q]; }
+      var scale = sumA / sumO, sumFo = 0, sumDl = 0, sumFoS = 0, sumDlS = 0, nS = 0;
+      gRe.fill(0); gIm.fill(0); gRe[0] = fs000;
+      for (i = 0; i < np; i++) {
+        q = pts[i];
+        if (isM[i]) {
+          var cr = R.fcRe[q], ci = R.fcIm[q], ur = cr + eps * fsRe[i], ui = ci + eps * fsIm[i], ab = Math.sqrt(ur * ur + ui * ui), fos = R.ao[q] * scale, ab2 = Math.max(ab, 1e-12);
+          gRe[q] = fos * ur / ab2 - cr; gIm[q] = fos * ui / ab2 - ci;
+          var dl = Math.abs(fos - ab); sumDl += dl; if (usel[i]) sumFo += fos;
+          if (fos > 4 * Math.max(R.sg[q] * scale, 1e-4)) { sumDlS += dl; sumFoS += fos; nS++; }
+        } else { gRe[q] = fsRe[i]; gIm[q] = fsIm[i]; }
+      }
+      rf = sumDl / sumFo; rfs = sumDlS / Math.max(sumFoS, 1e-12);
+      history.push({ n: nloop, rf: rf, rfs: rfs, e: fs000 });
+      if (nloop >= nloopm) break;
+      if (progress) { progress("SQUEEZE cycle " + nloop + ": R(F) " + rf.toFixed(3) + ", " + fs000.toFixed(1) + " electrons so far ..."); await new Promise(function (res) { setTimeout(res, 0); }); }
+      fcfFft3(gRe, gIm, mx, my, mz); /* the map in electrons per grid point is gRe / NG */
+      net.fill(0); wsum.fill(0);
+      for (i = 0; i < vlist.length; i++) { q = vlist[i]; net[rm.lab[q]] += gRe[q] / NG * rm.w[q]; wsum[rm.lab[q]] += rm.w[q]; }
+      fs000 = 0; for (var v = 1; v <= nv; v++) if (net[v] > 0) fs000 += net[v];
+      dRe.fill(0); dIm.fill(0);
+      for (i = 0; i < vlist.length; i++) { q = vlist[i]; var rv = gRe[q] / NG; if (rv > 0) dRe[q] = rv * rm.w[q]; }
+      fcfFft3(dRe, dIm, mx, my, mz); /* its complex conjugate is the structure factor of the guest */
+      for (i = 0; i < np; i++) { q = pts[i]; fsRe[i] = dRe[q]; fsIm[i] = centric ? 0 : -dIm[q]; }
+      if (Math.abs(Math.abs(fs000) - Math.abs(fsold)) < 0.1 * nsym && fs000 > 1.0 && rfsod - rfs < 0.0002) nloopm = nloop + 1;
+      else { fsold = fs000; rfsod = rfs; }
+    }
+    /* per void: electrons, volume, centre (circular mean of its grid points) */
+    var sc = [], ss = [], cnt = new Float64Array(nv + 1); for (i = 0; i <= nv; i++) { sc.push([0, 0, 0]); ss.push([0, 0, 0]); }
+    for (i = 0; i < vlist.length; i++) {
+      q = vlist[i]; var L = rm.lab[q], iz = q % mz, iy = ((q - iz) / mz) % my, ix = (q - iz - iy * mz) / (my * mz), an = [2 * Math.PI * ix / mx, 2 * Math.PI * iy / my, 2 * Math.PI * iz / mz];
+      cnt[L]++; for (var e = 0; e < 3; e++) { sc[L][e] += Math.cos(an[e]); ss[L][e] += Math.sin(an[e]); }
+    }
+    var voids = [];
+    for (var v2 = 1; v2 <= nv; v2++) {
+      if (!cnt[v2]) continue;
+      var cen = [0, 1, 2].map(function (e) { var r = Math.sqrt(sc[v2][e] * sc[v2][e] + ss[v2][e] * ss[v2][e]) / cnt[v2]; return r > 0.2 ? (((Math.atan2(ss[v2][e], sc[v2][e]) / (2 * Math.PI)) % 1) + 1) % 1 : null; });
+      voids.push({ id: v2, v: wsum[v2] * V / NG, e: net[v2], cen: cen });
+    }
+    voids.sort(function (x, y) { return y.v - x.v; }); voids.forEach(function (x, k) { x.nr = k + 1; });
+    var vtot = voids.reduce(function (t, x) { return t + x.v; }, 0);
+    return { probe: probe, voids: voids, vtot: vtot, etot: fs000, history: history, converged: nloop < 15, nmeas: R.nmeas, nmiss: R.nmiss, nabs: R.nabs, fft: Mg, lab: rm.lab, mapG: Mg, nsym: nsym };
+  }
+  function sqzKey(probe) {
+    var asu = (state.cifAsymUnit || []).filter(function (a) { return !a.isGuestAsu && !(a.occ != null && a.occ < 0.5); });
+    var els = {}; asu.forEach(function (a) { els[a.el] = sqzRadius(a.el); });
+    return probe.toFixed(3) + ":" + JSON.stringify(els) + ":" + asu.length + ":" + asu.reduce(function (t, a) { return t + a.fx * 1.1 + a.fy * 1.3 + a.fz * 1.7; }, 0).toFixed(4);
+  }
+  async function sqzGet(probe) {
+    var D = FCF.data, key = sqzKey(probe); if (D.sqz && D.sqz.key === key) return D.sqz.res;
+    var t0 = Date.now(), res = await sqzRun(probe, function (m) { setStatus(m, false); }); res.ms = Date.now() - t0;
+    if (!res.error) D.sqz = { key: key, res: res }; return res;
+  }
+  function sqzSummary(r) {
+    var D = FCF.data, wtxt = fcfLowAngleText(D);
+    return r.voids.length + " void" + (r.voids.length === 1 ? "" : "s") + ", " + r.vtot.toFixed(1) + " Å³ (" + (100 * r.vtot / D.map.V).toFixed(1) + "% of the cell), " + r.etot.toFixed(1) + " electrons per cell; probe " + r.probe.toFixed(2) + " Å, " + r.history.length + " cycles, R(F) " + r.history[r.history.length - 1].rf.toFixed(3) + " (" + r.ms + " ms)." + (wtxt ? " " + wtxt : "");
+  }
+  /* the table is kept narrow: void, volume, electrons. The void last clicked in count mode is marked. */
   function fcfCountsUi() {
     var box = FCF.ui.counts, D = FCF.data; if (!box) return; box.innerHTML = "";
-    var rows = (D && D.counts) || []; if (!rows.length) return;
-    var html = "<table class='orb-table'><thead><tr><th>region</th><th>&Aring;&sup3;</th><th>e&minus;</th><th>1 pass</th></tr></thead><tbody>";
-    rows.forEach(function (r) { html += "<tr><td>" + r.label + "</td><td>" + r.v.toFixed(0) + "</td><td><b>" + r.e.toFixed(1) + "</b></td><td>" + r.raw.toFixed(1) + "</td></tr>"; });
-    var L = fcfLowAngle(D);
-    box.innerHTML = html + "</tbody></table><div class=\"orb-sum\" title=\"The electron counts need the low-angle reflections. Of the reflections the space group allows with d above " + L.dcut + " &Aring;, this is the share that is in the file. Below about 90% the counts are less certain: the missing reflections are estimated from the density in the voids.\" style=\"color:" + (L.fraction < 0.9 ? "var(--danger)" : "inherit") + "\">low-angle data " + Math.round(100 * L.fraction) + "% complete (" + L.have + " of " + L.expected + " with d &gt; " + L.dcut + " &Aring;)</div>";
+    var r = D && D.sqz && D.sqz.res; if (!r) return;
+    var html = "<table class='orb-table'><thead><tr><th>void</th><th>&Aring;&sup3;</th><th>e&minus;</th></tr></thead><tbody>";
+    r.voids.forEach(function (v) {
+      var c = v.cen.every(function (x) { return x !== null; }) ? " at " + v.cen.map(function (x) { return (x >= 0.995 ? 0 : x).toFixed(2); }).join(", ") : "";
+      html += "<tr" + (r.pick === v.nr ? " style='background:var(--accent-soft,rgba(59,111,255,.18))'" : "") + " title='void " + v.nr + c + "'><td>" + v.nr + "</td><td>" + v.v.toFixed(1) + "</td><td><b>" + v.e.toFixed(1) + "</b></td></tr>";
+    });
+    html += "<tr><td>all</td><td>" + r.vtot.toFixed(1) + "</td><td><b>" + r.etot.toFixed(1) + "</b></td></tr></tbody></table>";
+    box.innerHTML = html + "<div class=\"orb-sum\" title=\"Probe " + r.probe.toFixed(2) + " &Aring;. The electrons of a void are the net sum of its density, counted when positive; the total is the F(000) of the solvent, per unit cell. Hover over a row for the void centre.\">" + r.history.length + " cycles, R(F) " + r.history[r.history.length - 1].rf.toFixed(3) + "; " + r.nmeas + " reflections + " + r.nmiss + " missing</div>";
   }
   async function fcfDoCountVoids() {
     var D = FCF.data, C = FCF.cfg; if (!D || !D.map) { setStatus("There is no map: load a .fcf with the structure first.", true); return; }
-    var t0 = Date.now(), r;
-    try { r = fcfCountVoids(C.countProbe, C.countMinVol); if (r.error) { setStatus("Electron count: " + r.error + ".", true); return; } if (r.voids.length) await fcfRefineVoids(r); }
-    catch (e) { setStatus("Electron count: " + e.message + ".", true); return; }
-    if (!r.voids.length) { setStatus((r.skippedAtoms ? r.skippedAtoms + " atoms of occupancy below 0.5 were left out. " : "") + "No void of at least " + C.countMinVol + " \u00c5\u00b3 was found with a probe of " + C.countProbe.toFixed(2) + " \u00c5.", true); return; }
-    D.counts = D.counts || [];
-    r.voids.forEach(function (v, i) { D.counts.push({ label: "void " + (i + 1) + (v.cen.every(function (x) { return x !== null; }) ? " at " + v.cen.map(function (x) { return (x >= 0.995 ? 0 : x).toFixed(2); }).join(", ") : ""), raw: v.raw, e: v.e, v: v.v }); });
-    D.counts.push({ label: "all voids (probe " + C.countProbe.toFixed(2) + " \u00c5)", raw: r.total.raw, e: r.total.e, v: r.total.v });
-    if (D.counts.length > 24) D.counts = D.counts.slice(-24);
-    fcfCountsUi();
-    var wtxt = fcfLowAngleText(D);
-    setStatus(r.voids.length + " void" + (r.voids.length === 1 ? "" : "s") + ", " + r.total.v.toFixed(0) + " \u00c5\u00b3 (" + (100 * r.total.v / D.map.V).toFixed(1) + "% of the cell), " + r.total.e.toFixed(1) + " electrons per cell" + (r.refined ? " (guest density refined in " + r.iterations + " cycles" + (r.converged ? "" : ", not fully settled") + ")" : "") + (r.skippedAtoms ? "; " + r.skippedAtoms + " atom" + (r.skippedAtoms === 1 ? "" : "s") + " of occupancy below 0.5 (a modelled guest?) left out when finding the voids" : "") + (r.ignored ? "; " + r.ignored + " smaller pocket" + (r.ignored === 1 ? "" : "s") + " ignored" : "") + " (" + (Date.now() - t0) + " ms)." + (r.note ? " " + r.note : "") + (wtxt ? " " + wtxt : ""), !!wtxt || !!r.note);
+    var r; try { r = await sqzGet(C.countProbe); } catch (e) { setStatus("SQUEEZE: " + e.message + ".", true); return; }
+    if (r.error) { setStatus("SQUEEZE: " + r.error + ".", true); return; }
+    r.pick = 0; fcfCountsUi(); setStatus(sqzSummary(r), !!fcfLowAngleText(D));
+  }
+  /* count mode: the SQUEEZE void that contains the point clicked */
+  async function fcfCountVoidAt(p) {
+    var D = FCF.data, C = FCF.cfg, map = D.diffMap, r = await sqzGet(C.countProbe); if (r.error) return { error: r.error };
+    var f = K.cartToFrac(map.M, p), mx = r.mapG[0], my = r.mapG[1], mz = r.mapG[2], ix = Math.round(f[0] * mx), iy = Math.round(f[1] * my), iz = Math.round(f[2] * mz), L = 0;
+    for (var a = 0; a <= 3 && !L; a++) for (var b = -a; b <= a && !L; b++) for (var c = -a; c <= a && !L; c++) for (var d = -a; d <= a; d++) {
+      if (Math.max(Math.abs(b), Math.abs(c), Math.abs(d)) !== a) continue;
+      var l2 = r.lab[((((ix + b) % mx) + mx) % mx * my + (((iy + c) % my) + my) % my) * mz + (((iz + d) % mz) + mz) % mz]; if (l2) { L = l2; break; }
+    }
+    if (!L) return { error: "the point is not in a void at probe " + C.countProbe.toFixed(2) + " Å: click a surface inside a void, or use a smaller probe" };
+    var v = r.voids.filter(function (x) { return x.id === L; })[0]; if (!v) return { error: "that void was not found" };
+    r.pick = v.nr; fcfCountsUi();
+    return { text: "void " + v.nr + ": " + v.e.toFixed(1) + " electrons in " + v.v.toFixed(1) + " Å³ (probe " + C.countProbe.toFixed(2) + " Å; all " + r.voids.length + " voids: " + r.etot.toFixed(1) + " electrons per cell)." };
   }
   /* each map has its own levels and colours (kept in multiples of the r.m.s. of the map, so they survive a change of unit) */
   var FCF_SETS = {
@@ -23771,13 +23840,16 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
     if (!D || !D.map) { U.info.textContent = "No reflection file."; U.stats.innerHTML = ""; U.peaks.innerHTML = ""; fcfRulesUi(); return; }
     fcfRulesUi(); fcfCountsUi();
     var m = D.map, tg = state.cifTags || {};
-    U.info.textContent = D.name + ": " + D.n + " reflections, LIST " + (D.list || "?") + (D.dmin ? ", d(min) " + D.dmin.toFixed(2) + " \u00C5" : "");
+    /* always two lines, whatever the width of the panel (a scrollbar makes it narrower): the file name (cut short with ... when it is long), then the numbers on one line */
+    var l2 = D.n + " reflections, LIST " + (D.list || "?") + (D.dmin ? ", d(min) " + D.dmin.toFixed(2) + " \u00C5" : "");
+    U.info.innerHTML = ""; U.info.title = D.name + ": " + l2;
+    var i1 = el("div", "fcf-nw"); i1.textContent = D.name; var i2 = el("div", "fcf-nw"); i2.textContent = l2; U.info.appendChild(i1); U.info.appendChild(i2);
     U.stats.innerHTML = "<div class='orb-sum' title='The extremes and the r.m.s. of the map over the unit cell. SHELXL\u2019s own values are in the CIF (_refine_diff_density_max, _min, _rms).'>" + (m.kind === "2fofc" ? "2Fo \u2212 Fc: " : "") + "max " + fcfFmt(m.max) + ", min " + fcfFmt(m.min) + ", rms " + m.rms.toFixed(3) + " e/\u00C5\u00B3" +
       (m.kind !== "2fofc" && tg["_refine_diff_density_max"] != null ? "<br>SHELXL: " + tg["_refine_diff_density_max"] + ", " + tg["_refine_diff_density_min"] + ", " + tg["_refine_diff_density_rms"] : "") + "</div>";
     var P = D.peaks || { peaks: [], holes: [] };
-    var html = "<table class='orb-table'><thead><tr><th>peak</th><th>e/&Aring;&sup3;</th><th>&times;rms</th><th>x, y, z</th><th>nearest atom</th></tr></thead><tbody>";
+    var html = "<table class='orb-table'><thead><tr><th>peak</th><th>e/&Aring;&sup3;</th><th>&times;rms</th><th>nearest atom</th></tr></thead><tbody>";
     P.peaks.concat(P.holes).forEach(function (r, i) {
-      html += "<tr><td>" + (r.h > 0 ? "Q" + (i + 1) : "hole") + "</td><td>" + fcfFmt(r.h) + "</td><td>" + (r.h / D.diffMap.rms).toFixed(1) + "</td><td>" + r.f.map(function (v) { return (v - Math.floor(v)).toFixed(3); }).join(", ") + "</td><td>" + (r.near ? r.near.label + " " + r.near.d.toFixed(2) + " &Aring;" : "") + "</td></tr>";
+      html += "<tr title='x, y, z = " + r.f.map(function (v) { return (v - Math.floor(v)).toFixed(3); }).join(", ") + "'><td>" + (r.h > 0 ? "Q" + (i + 1) : "hole") + "</td><td>" + fcfFmt(r.h) + "</td><td>" + (r.h / D.diffMap.rms).toFixed(1) + "</td><td>" + (r.near ? r.near.label + " " + r.near.d.toFixed(2) + " &Aring;" : "") + "</td></tr>";
     });
     U.peaks.innerHTML = html + "</tbody></table>";
     
@@ -23795,6 +23867,7 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
       ".fcf-row input.num{width:64px;flex:0 0 auto}.fcf-row select{flex:1 1 auto;min-width:0}" +
       ".fcf-row input[type=range]{flex:1 1 auto;min-width:0}.fcf-row .fcf-v{flex:0 0 34px;text-align:right;font-family:var(--mono);font-size:11.5px;color:var(--ink-mid)}" +
       ".fcf-row .unit{font-size:11px;color:var(--ink-mid)}.fcf-row input.swatch{flex:0 0 auto}" +
+      ".fcf-nw{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" +
       ".fcf-rule{display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:var(--ink-mid);padding:1px 2px}.fcf-rule .x{cursor:pointer;color:var(--ink-faint);padding:0 4px}.fcf-rule .x:hover{color:var(--danger)}";
     document.head.appendChild(st);
   }
@@ -23820,7 +23893,7 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
   }
   /* the style row of one surface of the three-level display: mesh or solid, and for a solid its opacity */
   function fcfStyleRow(parent, i) {
-    var C = FCF.cfg, U = FCF.ui, r = fcfRow(parent, "style"), s = document.createElement("select"); s.className = "sel"; s.style.flex = "0 0 76px"; s.title = "Draw this surface as a wire mesh or as a transparent solid.";
+    var C = FCF.cfg, U = FCF.ui, r = fcfRow(parent, i < 3 ? "level " + (i + 1) : "negative"), s = document.createElement("select"); s.className = "sel"; s.style.flex = "0 0 76px"; s.title = "Draw this surface as a wire mesh or as a transparent solid.";
     [["mesh", "mesh"], ["solid", "solid"]].forEach(function (o) { var p = document.createElement("option"); p.value = o[0]; p.textContent = o[1]; s.appendChild(p); });
     s.value = C.styles[i];
     var g = document.createElement("input"); g.type = "range"; g.min = 0.05; g.max = 1; g.step = 0.05; g.value = C.opac[i]; g.title = "Opacity of this solid surface: lower it to see the surfaces inside it.";
@@ -23832,44 +23905,49 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
       if (old < 0.99 && nw < 0.99) FCF.meshes.forEach(function (m) { if (m.userData.solidIdx === i && m.material && m.material.transparent) m.material.opacity = nw; }); /* the same kind of material: no need to calculate the surface again */
       else fcfRedraw();
     });
-    r.firstChild.style.paddingLeft = "10px"; r.appendChild(s); r.appendChild(g); r.appendChild(v); sync();
+    r.appendChild(s); r.appendChild(g); r.appendChild(v); sync();
     U.styleSel[i] = s; U.opSl[i] = g; U.opVal[i] = v; U.styleSync[i] = sync;
   }
   function buildFcfUi(left) {    orbInjectStyle(); fcfInjectStyle();
     var C = FCF.cfg, U = FCF.ui, sec = section(left, "Difference density", false, function (isOpen) { if (!isOpen) fcfExitMode(); }), body = el("div", "fcf-body"); sec.appendChild(body);
     U.info = el("div", "orb-sum"); body.appendChild(U.info);
+    var msb = subsection(sec, "Maps", true), mb = el("div", "fcf-body"); msb.appendChild(mb);
     var rd = function () { fcfSyncUi(); fcfRedraw(); };
-    var showRow = fcfRow(body, "Show map", fcfCheck(C.show, "Shows or hides the difference electron density surfaces.", function (v) { C.show = v; rd(); })); U.showCb = showRow.querySelector("input");
-    fcfSelect(body, "map", [["diff", "difference, Fo \u2212 Fc"], ["2fofc", "2Fo \u2212 Fc"]], C.mapKind, "The difference density (what the model lacks) or the 2Fo \u2212 Fc map (the electron density itself, with the model's phases). Each has its own levels and colours. Counting electrons and the peak list always use the difference map.", function (v) { fcfSwitchMap(v); });
-    fcfSelect(body, "levels in", [["rms", "\u00D7 rms of the map"], ["abs", "e/\u00C5\u00B3"]], C.units, "Contour levels as multiples of the r.m.s. of the map (the usual 3\u03C3 style) or as electron density.", function (v) {
+    var showRow = fcfRow(mb, "Show map", fcfCheck(C.show, "Shows or hides the difference electron density surfaces.", function (v) { C.show = v; rd(); })); U.showCb = showRow.querySelector("input");
+    fcfSelect(mb, "map", [["diff", "difference, Fo \u2212 Fc"], ["2fofc", "2Fo \u2212 Fc"]], C.mapKind, "The difference density (what the model lacks) or the 2Fo \u2212 Fc map (the electron density itself, with the model's phases). Each has its own levels and colours. Counting electrons and the peak list always use the difference map.", function (v) { fcfSwitchMap(v); });
+    fcfSelect(mb, "levels in", [["rms", "\u00D7 rms of the map"], ["abs", "e/\u00C5\u00B3"]], C.units, "Contour levels as multiples of the r.m.s. of the map (the usual 3\u03C3 style) or as electron density.", function (v) {
       var m = FCF.data && FCF.data.map ? FCF.data.map.rms : 0.1, f = v === "abs" ? m : 1 / m;
-      if (v !== C.units) { C.level *= f; C.countLevel *= f; C.levels = C.levels.map(function (x) { return x * f; }); C.units = v; fcfFillLevels(); }
+      if (v !== C.units) { C.level *= f; C.smallMax *= f; C.levels = C.levels.map(function (x) { return x * f; }); C.units = v; fcfFillLevels(); }
       rd();
     });
     /* mesh */
-    U.meshRow = el("div", "fcf-sub"); body.appendChild(U.meshRow); U.lvls = []; U.onCbs = []; U.swCols = []; U.styleSel = []; U.opSl = []; U.opVal = []; U.styleSync = [];
-    fcfSlider(U.meshRow, "line width", 0.5, 6, 0.5, C.thick, function (v) { return v.toFixed(1); }, function (v) { C.thick = v; }).title = "Thickness of the mesh lines in screen pixels.";
-    fcfNumber(U.meshRow, "spacing", 0.05, 1, 0.05, C.meshStep, "\u00C5", function (v) { C.meshStep = v; fcfRedraw(); }).title = "Distance between the points at which the mesh is calculated: a larger value gives a coarser, more open mesh.";
+    U.meshRow = el("div", "fcf-sub"); mb.appendChild(U.meshRow); U.lvls = []; U.onCbs = []; U.swCols = []; U.styleSel = []; U.opSl = []; U.opVal = []; U.styleSync = [];
+    var apb = subsection(mb, "Appearance", false), ab = el("div", "fcf-body"); apb.appendChild(ab); /* how the surfaces look: it sits under the levels, which stay in view */
+    fcfSlider(ab, "line width", 0.5, 6, 0.5, C.thick, function (v) { return v.toFixed(1); }, function (v) { C.thick = v; }).title = "Thickness of the mesh lines in screen pixels.";
+    fcfNumber(ab, "spacing", 0.05, 1, 0.05, C.meshStep, "\u00C5", function (v) { C.meshStep = v; fcfRedraw(); }).title = "Distance between the points at which the mesh is calculated: a larger value gives a coarser, more open mesh.";
     C.levels.forEach(function (lv, i) {
       var cb = fcfCheck(C.on[i] !== false, "Show this level", function (v) { C.on[i] = v; fcfRedraw(); });
       var row = fcfNumber(U.meshRow, "level " + (i + 1), 0.01, 99, 0.1, lv, "", function (v) { C.levels[i] = v; fcfRedraw(); }, cb);
       var sw = colorSwatch(C.cols[i], function (h) { C.cols[i] = h; fcfRedraw(); }); sw.title = "Colour of level " + (i + 1); row.appendChild(sw); U.lvls.push(row.num); U.onCbs.push(cb); U.swCols.push(sw);
-      fcfStyleRow(U.meshRow, i);
+      fcfStyleRow(ab, i);
     });
     U.negMesh = fcfCheck(C.neg, "Also show the negative density (holes), at the lowest level that is switched on.", function (v) { C.neg = v; rd(); });
-    var nm = fcfRow(U.meshRow, "negative", U.negMesh); var sm = U.swNegMesh = colorSwatch(C.colNegMesh, function (h) { C.colNegMesh = h; fcfRedraw(); }); sm.title = "Colour of the negative surface"; nm.appendChild(sm); fcfStyleRow(U.meshRow, 3);
+    var nm = fcfRow(U.meshRow, "negative", U.negMesh); var sm = U.swNegMesh = colorSwatch(C.colNegMesh, function (h) { C.colNegMesh = h; fcfRedraw(); }); sm.title = "Colour of the negative surface"; nm.appendChild(sm); fcfStyleRow(ab, 3);
     /* region */
-    fcfSelect(body, "region", [["all", "box around the structure"], ["selbox", "box around the selected atoms"], ["vis", "near the visible atoms"], ["sel", "near the selected atoms"]], C.region, "Where the map is drawn: a box around every atom in view, or only within a radius of the visible or the selected atoms.", function (v) { C.region = v; rd(); });
-    var rr0 = fcfNumber(body, "margin", 0.5, 20, 0.5, C.margin, "\u00C5", function (v) { C.margin = v; fcfRedraw(); }); U.regionNum = rr0.num; U.regionLabel = rr0.querySelector(".fcf-l");
+    fcfSelect(mb, "region", [["all", "box around the structure"], ["selbox", "box around the selected atoms"], ["vis", "near the visible atoms"], ["sel", "near the selected atoms"]], C.region, "Where the map is drawn: a box around every atom in view, or only within a radius of the visible or the selected atoms.", function (v) { C.region = v; rd(); });
+    var rr0 = fcfNumber(mb, "margin", 0.5, 20, 0.5, C.margin, "\u00C5", function (v) { C.margin = v; fcfRedraw(); }); U.regionNum = rr0.num; U.regionLabel = rr0.querySelector(".fcf-l");
     var rr = el("div", "btnrow");
     button(rr, "Redraw", "ghost", function () { C.show = true; U.showCb.checked = true; fcfRedraw(); }).title = "Calculates and draws the surfaces again with the settings above, for example after Grow, a new selection or a change of region.";
     button(rr, "Clear", "ghost", function () { C.show = false; U.showCb.checked = false; fcfRedraw(); }).title = "Removes the surfaces from the view. The map stays loaded and this menu stays: change the settings and press Redraw.";
-    body.appendChild(rr);
+    mb.appendChild(rr);
     var es = subsection(sec, "Erase", false, function (isOpen) { if (!isOpen && FCF.erase.on && FCF.erase.kind === "erase") fcfSetEraseMode(false); }), eb = el("div", "fcf-body"); es.appendChild(eb);
     U.eraseBtn = button(eb, "", "prominent", function () { fcfSetEraseMode(!(FCF.erase.on && FCF.erase.kind === "erase"), "erase"); }); U.eraseBtn.id = "fcfEraseBtn";
     fcfSelect(eb, "tool", [["blob", "hide the blob"], ["keep", "keep only the blob"], ["ball", "hide a ball"]], C.eraseTool, "Hide the connected blob under the pointer, keep only that blob and hide all the rest, or hide everything within a radius of the point clicked.", function (v) { C.eraseTool = v; fcfSyncErase(); });
     U.eraseRadiusRow = fcfNumber(eb, "radius", 0.2, 20, 0.1, C.eraseRadius, "\u00c5", function (v) { C.eraseRadius = v; });
     U.eraseCopiesRow = fcfSelect(eb, "copies", [["this", "this copy only"], ["all", "all copies"]], C.eraseTool === "ball" ? C.copiesBall : C.copiesBlob, "The map repeats from cell to cell, so one feature has copies in the neighbouring cells. This copy only hides just the one you clicked; all copies hides the same place in every cell.", function (v) { if (C.eraseTool === "ball") C.copiesBall = v; else C.copiesBlob = v; });
+    U.smallRow = fcfNumber(eb, "peaks below", 0.1, 99, 0.1, C.smallMax, "", function (v) { C.smallMax = v; }); U.smallRow.title = "Height, in the unit chosen under levels in, below which a blob is noise: Hide small peaks hides every blob whose highest point is lower than this.";
+    var sbr = el("div", "btnrow"); button(sbr, "Hide small peaks", "ghost", fcfHideSmall).title = "Hides every blob of the map (positive or negative) whose highest point is lower than the height above. A blob is the connected density above the lowest level that is switched on. One rule is added to the list; Undo brings the blobs back.";
+    eb.appendChild(sbr);
     U.rules = el("div", "fcf-sub"); eb.appendChild(U.rules);
     var ur = el("div", "btnrow");
     U.undoBtn = button(ur, "Undo", "ghost", function () { var D2 = FCF.data, l2 = D2 && fcfRuleList(D2); if (l2 && l2.length) { l2.pop(); fcfRulesUi(); fcfRedraw(); } }); U.undoBtn.title = "Brings back what the last rule hid.";
@@ -23878,18 +23956,14 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
     function fcfSyncErase() { U.eraseRadiusRow.style.display = C.eraseTool === "ball" ? "" : "none"; U.eraseCopiesRow.style.display = ""; U.eraseCopiesRow.sel.value = C.eraseTool === "ball" ? C.copiesBall : C.copiesBlob; }
     var cs = subsection(sec, "Count electrons", false, function (isOpen) { if (!isOpen && FCF.erase.on && FCF.erase.kind === "count") fcfSetEraseMode(false); }), cb = el("div", "fcf-body"); cs.appendChild(cb);
     U.countBtn = button(cb, "", "prominent", function () { fcfSetEraseMode(!(FCF.erase.on && FCF.erase.kind === "count"), "count"); }); U.countBtn.id = "fcfCountBtn";
-    fcfSelect(cb, "region", [["blob", "the blob clicked"], ["void", "the void clicked"], ["ball", "a ball around the click"]], C.countTool, "The electrons are counted in the connected blob of density under the pointer (down to the count-to level), in the whole void that contains the point (as set by the probe, like a SQUEEZE mask), or within a radius of the point clicked.", function (v) { C.countTool = v; fcfSyncCount(); });
-    U.countLevelRow = fcfNumber(cb, "count to", 0.05, 99, 0.1, C.countLevel, "", function (v) { C.countLevel = v; }); U.countLevelRow.title = "The level a blob is counted down to, in the unit chosen under levels in: lower than the displayed level, so that the edges of the density are counted too.";
-    U.countRadiusRow = fcfNumber(cb, "radius", 0.2, 20, 0.1, C.countRadius, "\u00c5", function (v) { C.countRadius = v; });
-    var vr = fcfNumber(cb, "probe", 0.2, 3, 0.1, C.countProbe, "\u00c5", function (v) { C.countProbe = v; }); vr.title = "Radius of the probe that is added to the van der Waals radius of every atom: the space farther than that from all atoms is the void space that Count voids counts.";
-    var vb = el("div", "btnrow"); button(vb, "Count voids", "ghost", fcfDoCountVoids).title = "Counts the electrons in each void of the structure, from the difference density: one pass of the map, as in SQUEEZE.";
-    button(vb, "Clear counts", "ghost", function () { if (FCF.data) { FCF.data.counts = []; fcfCountsUi(); } }).title = "Empties the table of counts.";
+    var vr = fcfNumber(cb, "probe", 0.2, 3, 0.1, C.countProbe, "Å", function (v) { C.countProbe = v; }); vr.title = "Radius of the probe that is added to the van der Waals radius of every atom: the space the probe can reach is the void that SQUEEZE counts. 1.2 Å is the usual choice; a larger probe keeps only the larger voids.";
+    var vb = el("div", "btnrow"); button(vb, "Run SQUEEZE", "ghost", fcfDoCountVoids).title = "Finds the voids with the probe radius above and counts the electrons in each, with the SQUEEZE procedure (the guest density is refined in the voids, as in PLATON).";
+    button(vb, "Clear", "ghost", function () { if (FCF.data) { FCF.data.sqz = null; fcfCountsUi(); } }).title = "Empties the table.";
     cb.appendChild(vb); U.counts = el("div", "orb-scroll"); U.counts.style.overflowX = "auto"; cb.appendChild(U.counts);
-    function fcfSyncCount() { U.countLevelRow.style.display = C.countTool === "blob" ? "" : "none"; U.countRadiusRow.style.display = C.countTool === "ball" ? "" : "none"; }
-    fcfSyncErase(); fcfSyncCount(); fcfRulesUi(); fcfCountsUi(); fcfSyncModeBtns();    U.note = el("div", "hint"); body.appendChild(U.note);
-    U.stats = el("div"); body.appendChild(U.stats);
+    fcfSyncErase(); fcfRulesUi(); fcfCountsUi(); fcfSyncModeBtns();    U.note = el("div", "hint"); mb.appendChild(U.note);
+    U.stats = el("div"); mb.appendChild(U.stats);
     var ps = subsection(sec, "Peaks and holes", false); U.peaks = el("div", "orb-scroll"); U.peaks.style.overflowX = "auto"; ps.appendChild(U.peaks);
-    function fcfFillLevels() { U.countLevelRow.num.value = C.countLevel.toFixed(2); U.lvls.forEach(function (n, i) { n.value = C.levels[i].toFixed(2); }); }
+    function fcfFillLevels() { if (U.smallRow) U.smallRow.num.value = C.smallMax.toFixed(2); U.lvls.forEach(function (n, i) { n.value = C.levels[i].toFixed(2); }); }
     fcfSyncUi();
   }
   /* ---- FCF-END ---- */
@@ -24849,7 +24923,7 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
       "<li><b>levels</b>: three surfaces, each with its own checkbox, value, colour and <b>style</b> (mesh, or solid with an opacity, so that nested surfaces show through each other), a <b>spacing</b> for the openness of the mesh and a <b>line width</b> slider for its lines.</li>" +
       "<li>Levels are in multiples of the r.m.s. of the map (3 is the usual start) or in e/&Aring;&sup3;. The highest, lowest and r.m.s. values are shown beside SHELXL's own.</li>" +
       "<li>The map is drawn around the atoms in view: <b>Grow</b> first, then <b>Redraw</b>. <b>box around the selected atoms</b> frames a void whose surrounding atoms you select; <b>near the visible atoms</b> and <b>near the selected atoms</b> limit it to a radius. <b>Clear</b> removes the surfaces but keeps the menu; change a setting and press <b>Redraw</b>.</li>" +
-      "<li><b>Erase</b> (press the red Erase mode button, then click a surface): hide the blob, keep only the blob, or hide a ball, for this copy only or for all the copies of the feature in the neighbouring unit cells (the <b>copies</b> setting). <b>Count electrons</b> (its own red Count mode button): click a blob or a ball to count its electrons, or press <b>Count voids</b> for each void of the structure. Counts are less certain when low-angle reflections are missing (shown under the table). Atoms of occupancy below 0.5 (a modelled guest) are left out when the voids are found. The hidden parts are kept as rules about the map, so they stay hidden when the level changes; <b>Undo</b> and <b>Reset all</b> bring them back.</li><li><b>Peaks and holes</b> lists the strongest peaks with coordinates and the nearest atom.</li></ul>" },
+      "<li><b>Erase</b> (press the red Erase mode button, then click a surface): hide the blob, keep only the blob, or hide a ball, for this copy only or for all the copies of the feature in the neighbouring unit cells (the <b>copies</b> setting). <b>Count electrons</b> runs <b>SQUEEZE</b> (as in PLATON): set the <b>probe</b> radius and press <b>Run SQUEEZE</b> for a table of the voids with their volume and electrons per void and the total per cell; in its red Count mode, click a surface of the map inside a void to see the count for that void (the row is marked). Atoms of occupancy below 0.5 (a modelled guest) are left out when the voids are found. The hidden parts are kept as rules about the map, so they stay hidden when the level changes; <b>Undo</b> and <b>Reset all</b> bring them back. <b>Hide small peaks</b> hides, in one go, every blob whose highest point is below the height set (the noise).</li><li><b>Peaks and holes</b> lists the strongest peaks and holes with their nearest atom (hover over a row for the coordinates).</li></ul>" },
     navigator: { title: "Structure Navigator", html:
       "<p>Lets you move through many structures without loading them one by one.</p>" +
       "<h3>Filling it</h3><ul>" +
@@ -27508,7 +27582,7 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
       "<p><b>Results.</b> <b>Read results</b> reads the outputs of the job folder written last, or of the newest qe_ folder in the chosen folder. <b>Open output file...</b> reads one or more pw.x output files directly. The table gives, for each job, whether it finished, its final energy in eV, the largest force on an atom in eV/&Aring; and the pressure in GPa. Click a row for the detail: the status (including any error Quantum ESPRESSO reported and whether the SCF converged), the final energy or enthalpy, the cell volume before and after, the HOMO, LUMO and gap, the magnetisation, the wall time, and plots of the energy and the largest force against the step. <b>Load structure</b> replaces the structure in view by the final structure, or by any step, of the selected job, as a P1 cell with every atom of the cell; the atoms keep their labels. <b>Read pw.x file as structure...</b>, or dropping a pw.x input or output file on the 3D view, loads the structure of that file (the final structure of an output). An input is read when it uses ibrav = 0 or one of the simple Bravais lattices 1, 2, 3, 4, 6, 8, 12 and 14; for any other lattice open the .out file of a run instead.</p>" +
       "<p><b>Limits.</b> This menu was written without a Quantum ESPRESSO installation to test against. The inputs follow the 7.x input documentation, and the output reader was tested on outputs from Quantum ESPRESSO&rsquo;s own test suite, but a first run on your machine is the real test: if pw.x rejects an input, the message is in the .out and .err files. Only pw.x calculations (single point, relax and variable-cell relax) are supported so far, and the pseudopotentials are not bundled.</p>" +
       "<h3>Difference density</h3>" +
-      "<p>The <b>Difference density</b> menu draws the <b>difference electron density</b> (Fo &minus; Fc) of a SHELXL refinement as surfaces, for example to find a guest that was left out of the model. Refine the structure without the guest, with <span class='mono'>LIST 6</span> in the instructions so that the <span class='mono'>.fcf</span> holds the phases, and drop the CIF and the .fcf <b>together</b> on the 3D view (several files, or a folder or zip; a .fcf goes with the structure file of the same name, and a .fcf dropped alone goes with the structure that is loaded). The menu is an optional one: it is shown only when <b>Difference density (FCF)</b> is switched on in Settings <i>and</i> a .fcf is loaded with the structure. The <b>map</b> is the difference map (Fo &minus; Fc) or the 2Fo &minus; Fc map, each with its own levels and colours. It draws up to three surfaces at three levels (blue, green, red, each with its own checkbox, with the negative density at the lowest level that is switched on, in a fourth colour), each drawn as a wire mesh (adjustable spacing and line width) or as a transparent solid with its own opacity, so that the surfaces can be seen through each other; the levels are in multiples of the r.m.s. of the map or in e/&Aring;&sup3;, and the surfaces are drawn in a box around the atoms in view (Grow first, then Redraw), in a box around the selected atoms (select the atoms around a void), or only within a radius of the visible or of the selected atoms. <b>Clear</b> removes the surfaces but keeps the map and the menu. <b>Erase</b> hides parts of the display with the mouse (hide the blob under the pointer, keep only that blob, or hide a ball, for this copy only or all copies in the neighbouring cells); what is hidden is stored as rules about the map, so it still applies after a change of level, spacing or region, and <b>Undo</b> and <b>Reset all</b> bring it back. <b>Count electrons</b>, a separate subsection with its own red Count mode button, counts electrons: click a blob or a ball (a table gives its volume and electrons), or press <b>Count voids</b> for each void of the structure. The guest density is refined inside the voids, as in SQUEEZE, and the count is less certain when low-angle reflections are missing (the share present is shown under the table). <b>Peaks and holes</b> lists the highest peaks and deepest holes with their coordinates and nearest atom. The highest, lowest and r.m.s. values are shown next to those SHELXL put in the CIF, as a check. Only LIST 6 files are read; the reflections are not kept in saved model files.</p>" +
+      "<p>The <b>Difference density</b> menu draws the <b>difference electron density</b> (Fo &minus; Fc) of a SHELXL refinement as surfaces, for example to find a guest that was left out of the model. Refine the structure without the guest, with <span class='mono'>LIST 6</span> in the instructions so that the <span class='mono'>.fcf</span> holds the phases, and drop the CIF and the .fcf <b>together</b> on the 3D view (several files, or a folder or zip; a .fcf goes with the structure file of the same name, and a .fcf dropped alone goes with the structure that is loaded). The menu is an optional one: it is shown only when <b>Difference density (FCF)</b> is switched on in Settings <i>and</i> a .fcf is loaded with the structure. The map settings are in the <b>Maps</b> subsection at the top of the menu; the line width, the spacing and the mesh or solid style of each surface are in its own <b>Appearance</b> group (closed at first). The <b>map</b> is the difference map (Fo &minus; Fc) or the 2Fo &minus; Fc map, each with its own levels and colours. It draws up to three surfaces at three levels (blue, green, red, each with its own checkbox, with the negative density at the lowest level that is switched on, in a fourth colour), each drawn as a wire mesh (adjustable spacing and line width) or as a transparent solid with its own opacity, so that the surfaces can be seen through each other; the levels are in multiples of the r.m.s. of the map or in e/&Aring;&sup3;, and the surfaces are drawn in a box around the atoms in view (Grow first, then Redraw), in a box around the selected atoms (select the atoms around a void), or only within a radius of the visible or of the selected atoms. <b>Clear</b> removes the surfaces but keeps the map and the menu. <b>Erase</b> hides parts of the display with the mouse (hide the blob under the pointer, keep only that blob, or hide a ball, for this copy only or all copies in the neighbouring cells); what is hidden is stored as rules about the map, so it still applies after a change of level, spacing or region, and <b>Undo</b> and <b>Reset all</b> bring it back. <b>Hide small peaks</b> removes noise in one go: it hides every blob (the connected density above the lowest level that is switched on) whose highest point is lower than the height set under <b>peaks below</b>, in the unit of the levels, and adds one rule to the list that Undo removes. <b>Count electrons</b>, a separate subsection, runs the <b>SQUEEZE</b> procedure of PLATON (A.L. Spek, Acta Cryst. C71 (2015) 9&ndash;18) on the structure and the .fcf. Set the <b>probe</b> radius (1.2 &Aring; is the usual choice; a larger probe keeps only the larger voids) and press <b>Run SQUEEZE</b>: the voids are the space that the probe can reach, farther than the van der Waals radius (CrystalVista&rsquo;s own radii, as set in the Elements panel) plus the probe from every atom (atoms of occupancy below 0.5, a modelled guest, are left out), and the table gives the volume and the electrons of each void and the total per unit cell. The electrons come from a refinement of the guest density inside the voids: its structure factors are added to the calculated ones, the observed amplitudes are scaled to the sum, the new difference map is cut off outside the voids, and the cycle is repeated until the electron count settles (at most 15 cycles); reflections that were not measured, up to sin&theta;/&lambda; 0.25, are estimated from the density in the voids. Voids are separated as PLATON does: centres within one probe radius of each other belong to one void, so a small pocket beside a large void stays a void of its own, and each void takes the points within one probe of its centres that an earlier void has not taken. Symmetry-equivalent voids give identical numbers. Hover over a row for the centre of the void. The text under the table gives the number of cycles and R(F). In the red <b>Count mode</b> a click on a surface of the map inside a void shows the count of that void and marks its row. The count is less certain when low-angle reflections are missing (the share present is shown in the status line). On a test case at probes of 1.5 and 1.2 &Aring; the voids (number, positions, volumes) agreed with a PLATON run, and the electrons to about 0.2&ndash;0.9. At small probes the volumes depend on the grid (step = probe/6), so they are not exact to better than a few per cent. <b>Peaks and holes</b> lists the highest peaks and deepest holes with their height and nearest atom (the coordinates are in the tooltip of the row). The highest, lowest and r.m.s. values are shown next to those SHELXL put in the CIF, as a check. Only LIST 6 files are read; the reflections are not kept in saved model files.</p>" +
       "<h3>Macro</h3>" +
       "<p>A macro is a plain-text sequence of commands, one per line, that can be replayed later to reproduce a sequence of actions -- recorded live from your own clicks and button presses, typed or pasted in by hand, or a mix of both (the memo box is an ordinary text area throughout, editable at any time). It's designed to work not just on the structure it was recorded against but on a whole series of similar ones (e.g. a variable-temperature data set for the same crystal) -- provided each structure's asymmetric unit is labelled the same way and sits in the same place, which is the user's own responsibility to ensure; nothing here can verify that automatically.</p>" +
       "<p><b>Record</b> and <b>Pause</b> are mutually exclusive (pressing one always pops the other back up). While Record is down, every action below that has a defined macro command gets appended to the memo the instant it happens -- not batched or reordered, in the exact sequence performed. Not every possible action has one: a not-yet-implemented combination is simply never recorded, silently, the same as pressing a key with no shortcut bound to it. <b>Clear</b> empties the memo (confirming first if there's anything in it to lose). <b>Save</b> and <b>Load</b> read and write a plain-text <b>.MAC</b> file -- Save suggests the current structure's own name with a .MAC extension and, in Chrome or Edge, starts its folder picker in whichever folder the structure itself was last dropped from; Load offers the same picker (also starting there), falling back to a plain file-browse button in other browsers, and confirms before replacing a non-empty memo. A .MAC file can also be dropped directly onto the 3D view to load it the same way, without going through the Load button at all. <b>Play</b>, <b>Save</b>, and <b>Load</b> are all disabled while Record is down -- pause first.</p>" +
