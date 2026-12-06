@@ -136,8 +136,10 @@ main{flex:1 1 auto;display:flex;min-height:0}
 .clip-row:hover{background:var(--accent-soft)}
 .clip-row.sel{background:var(--accent-soft);font-weight:600;box-shadow:inset 3px 0 0 var(--accent)}
 .clip-row input{margin:0}
-.clip-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.clip-chip{width:11px;height:11px;border-radius:2px;border:1px solid var(--border);margin-left:auto;flex:0 0 auto}
+.clip-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1 1 auto;min-width:0}
+.clip-chip{width:11px;height:11px;border-radius:2px;border:1px solid var(--border);flex:0 0 auto}
+.clip-x{flex:0 0 auto;border:none;background:none;color:var(--muted,#5a5a5a);font-size:15px;line-height:1;padding:0 3px;cursor:pointer;border-radius:3px}
+.clip-x:hover{background:rgba(180,40,40,.14);color:#a02020}
 .subdiv{height:1px;background:var(--line);margin:3px 0}
 #videoFormatHint:empty{display:none}
 .subsec.open>.subbody{display:flex}
@@ -381,7 +383,7 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
 </head>
 <body>
 <header>
-  <h1>CrystalVista <small class="buildstamp" title="Version: build date and time">(17:05, 05/12/2026)</small></h1>
+  <h1>CrystalVista <small class="buildstamp" title="Version: build date and time">(14:29, 06/12/2026)</small></h1>
   <span id="fileNameBanner"></span>
   <span class="spacer"></span>
   <div class="modeseg" id="modeSeg">
@@ -2938,7 +2940,7 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
        click-hijacking modes, and computeMolecularNeighborhood()'s for what
        molNeighborRadius actually controls. */
     molNeighborMode: false, molNeighborRadius: 2.7, molNeighborBlackNodes: true, molNeighborHBonds: false, extendByHBonds: false, completeByHBonds: false,
-    unitCellColor: 0x8a7a5c, unitCellThickness: 0.04, unitCellAxisColors: true, showUnitCellLabels: true, showOnlyAsu: false, symmetryForgotten: false,
+    unitCellColor: 0x8a7a5c, unitCellThickness: 0.04, unitCellAxisColors: true, showUnitCellLabels: true, unitCellLabelRgb: false, showUnitCellOrigin: false, unitCellOriginRad: 0.25, unitCellOriginStyle: "sphere", unitCellLabelHeavy: false, unitCellLabelSize: 1, cellLabelOff: {}, axisKeyHeads: true, showOnlyAsu: false, symmetryForgotten: false,
     /* Coordination polyhedra (Style > Coordination Polyhedra) -- see
        computeCoordinationPolyhedra()'s own comment for the ligand-finding
        rule (formally bonded, same test as ordinary bonds). coordPolyColorMode
@@ -4717,6 +4719,7 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
          at the plain default until the next drag settles -- a double-click
          is itself a settle point */
       var hit = pickLabelAt(e.clientX, e.clientY);
+      if (hit && hit.userData.cellLab) { if (state.cellLabelOff) delete state.cellLabelOff[hit.userData.cellLab]; renderUnitCell(); persistPreferences(); return; } /* a dragged cell label goes back to its corner */
       if (hit && hit.userData.measId) { var dmm = measById(hit.userData.measId); if (dmm && dmm.labelPinned) { delete dmm.labelPinned; delete dmm.labelOffset; renderMeasurements(); } return; } /* a measurement label goes back to its own place */
       if (!hit || !hit.userData.atom) return;
       var atom = hit.userData.atom;
@@ -7857,6 +7860,7 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
     /* atom labels and measurement labels (Selection & geometry > Measure) are grabbed the same way */
     var targets = (state.showLabels && labelGroup) ? labelGroup.children.slice() : [];
     if (state.measureShowLabels && measureGroup) for (var mi = 0; mi < measureGroup.children.length; mi++) if (measureGroup.children[mi].userData.measId) targets.push(measureGroup.children[mi]);
+    if (state.showUnitCell && unitCellGroup) for (var ci = 0; ci < unitCellGroup.children.length; ci++) { var cl = unitCellGroup.children[ci].userData.cellLab; if (cl && (cl === "0" || state.showUnitCellLabels)) targets.push(unitCellGroup.children[ci]); } /* the a, b, c labels of the cell are grabbed in the same way */
     if (!targets.length) return null;
     var rect = renderer.domElement.getBoundingClientRect();
     var ndc = new THREE.Vector2(
@@ -7879,7 +7883,12 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
   function finalizeLabelDrag() {
     if (draggedLabel && pickMoved) {
       var atom = draggedLabel.userData.atom;
-      if (draggedLabel.userData.measId) { /* a measurement label: remember where it was left, relative to where it would sit by itself */
+      if (draggedLabel.userData.cellLab) { /* a cell axis label: remember where it was left, relative to its corner */
+        var cA = draggedLabel.userData.anchor;
+        if (!state.cellLabelOff) state.cellLabelOff = {};
+        state.cellLabelOff[draggedLabel.userData.cellLab] = { x: draggedLabel.position.x - cA.x, y: draggedLabel.position.y - cA.y, z: draggedLabel.position.z - cA.z };
+        persistPreferences();
+      } else if (draggedLabel.userData.measId) { /* a measurement label: remember where it was left, relative to where it would sit by itself */
         var dm = measById(draggedLabel.userData.measId), anc = draggedLabel.userData.anchor;
         if (dm && anc) { dm.labelPinned = true; dm.labelOffset = { x: draggedLabel.position.x - anc.x, y: draggedLabel.position.y - anc.y, z: draggedLabel.position.z - anc.z }; renderMeasurements(); }
       } else if (atom) {
@@ -13906,13 +13915,16 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
   }
   function viewPerpendicularToPlane() {
     var sel = getSelectedAtomObjects();
-    if (sel.length !== 3) { setStatus("Select exactly three atoms first.", true); return; }
-    var v1 = new THREE.Vector3(sel[1].x - sel[0].x, sel[1].y - sel[0].y, sel[1].z - sel[0].z);
-    var v2 = new THREE.Vector3(sel[2].x - sel[0].x, sel[2].y - sel[0].y, sel[2].z - sel[0].z);
-    var n = new THREE.Vector3().crossVectors(v1, v2);
-    if (n.lengthSq() < 1e-8) { setStatus("The three selected atoms are collinear -- they don't define a plane.", true); return; }
+    if (sel.length < 3) { setStatus("Select at least three atoms first.", true); return; }
+    /* the least-squares plane of the selected atoms (the plane through them when there are exactly three): its normal is the eigenvector of the smallest eigenvalue of their covariance */
+    var c = [0, 0, 0]; sel.forEach(function (a) { c[0] += a.x / sel.length; c[1] += a.y / sel.length; c[2] += a.z / sel.length; });
+    var sxx = 0, syy = 0, szz = 0, sxy = 0, sxz = 0, syz = 0;
+    sel.forEach(function (a) { var x = a.x - c[0], y = a.y - c[1], z = a.z - c[2]; sxx += x * x; syy += y * y; szz += z * z; sxy += x * y; sxz += x * z; syz += y * z; });
+    var eg = K.adpEigenSym3([[sxx, sxy, sxz], [sxy, syy, syz], [sxz, syz, szz]]);
+    if (!(Math.abs(eg.values[1]) > 1e-8)) { setStatus("The selected atoms are collinear -- they don't define a plane.", true); return; }
+    var n = new THREE.Vector3(eg.vec[0][2], eg.vec[1][2], eg.vec[2][2]);
     setViewDirection(n.normalize());
-    setStatus("Viewing perpendicular to the plane defined by the selected atoms.", false);
+    setStatus("Viewing perpendicular to the least-squares plane of the " + sel.length + " selected atoms.", false);
   }
   function fmt(v, n) { return (v === null || v === undefined || !isFinite(v)) ? "\u2014" : v.toFixed(n === undefined ? 3 : n); }
   function dist(a, b) {
@@ -14012,7 +14024,7 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
     var molSurfCalcBtn2 = document.getElementById("molSurfCalcBtn");
     var lsPlaneNewBtn2 = document.getElementById("lsPlaneNewBtn");
     if (vecBtn) vecBtn.disabled = (c.host + c.guest !== 2);
-    if (planeBtn) planeBtn.disabled = (c.host + c.guest !== 3);
+    if (planeBtn) planeBtn.disabled = (c.host + c.guest < 3);
     if (centroidBtn) centroidBtn.disabled = (c.host + c.guest < 2);
     if (molVolBtn) molVolBtn.disabled = (c.host + c.guest < 1);
     if (molSurfCalcBtn2) molSurfCalcBtn2.disabled = (c.host + c.guest < 1);
@@ -14789,6 +14801,7 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
     body.appendChild(r1);
     /* adding by hand */
     var addC = subsection(body, "Add an H bond", false, function (isOpen) { if (!isOpen) hbExitAdd(); });
+    registerModeOwner(addC, function () { return HB.add; }, hbExitAdd);
     var ar = el("div", "btnrow");
     ui.addBtn = el("button", "btn mode-btn ghost", "Add an H bond"); ui.addBtn.type = "button"; ui.addBtn.title = "Click the donor D, the hydrogen H and the acceptor A, in that order (or select the three first, in that order, and press the button)";
     ui.addBtn.addEventListener("click", hbAddButton); ar.appendChild(ui.addBtn);
@@ -17801,12 +17814,12 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
     mesh.position.set((p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2, (p0[2] + p1[2]) / 2);
     unitCellGroup.add(mesh);
   }
-  function makeTextSprite(text, worldSize, italic) {
+  function makeTextSprite(text, worldSize, italic, colourCss, notBold) {
     var canvas = document.createElement("canvas");
     canvas.width = 128; canvas.height = 128;
     var ctx = canvas.getContext("2d");
-    ctx.font = (italic ? "italic " : "") + "bold 92px serif";
-    ctx.fillStyle = contrastColorFor(state.bgColor);
+    ctx.font = (italic ? "italic " : "") + (notBold ? "" : "bold ") + "92px serif";
+    ctx.fillStyle = colourCss || contrastColorFor(state.bgColor);
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.fillText(text, 64, 68);
     var tex = new THREE.CanvasTexture(canvas);
@@ -17858,13 +17871,32 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
     }
     if (state.showUnitCellLabels) {
       var labelSize = 0.09 * (cell.a + cell.b + cell.c) / 3;
-      unitCellGroup.add(labelAt(corners[1], "a", labelSize, true));
-      unitCellGroup.add(labelAt(corners[2], "b", labelSize, true));
-      unitCellGroup.add(labelAt(corners[4], "c", labelSize, true));
+      /* label colour: red/green/blue, or the cell colour (the colour of the non-RGB edges) */
+      var rgbLab = state.unitCellLabelRgb, cellCss = hexToCss(state.unitCellColor);
+      labelSize *= Math.max(0.1, +state.unitCellLabelSize || 1);
+      unitCellGroup.add(labelAt(corners[1], "a", labelSize, true, rgbLab ? "#ff0000" : cellCss));
+      unitCellGroup.add(labelAt(corners[2], "b", labelSize, true, rgbLab ? "#00ff00" : cellCss));
+      unitCellGroup.add(labelAt(corners[4], "c", labelSize, true, rgbLab ? "#0000ff" : cellCss));
     }
-    function labelAt(corner, text, size, italic) {
-      var sprite = makeTextSprite(text, size, italic);
-      sprite.position.set(corner[0], corner[1], corner[2]);
+    /* the origin: a sphere in the colour of the ordinary (non-RGB) cell edges, with its own radius */
+    if (state.showUnitCellOrigin && state.unitCellOriginStyle === "zero") {
+      /* the origin written as a plain upright 0: same size as the a, b, c labels, always in the colour of the non-RGB edges */
+      var zeroSprite = makeTextSprite("0", 0.09 * (cell.a + cell.b + cell.c) / 3 * Math.max(0.1, +state.unitCellLabelSize || 1), false, hexToCss(state.unitCellColor), !state.unitCellLabelHeavy);
+      var zo = state.cellLabelOff && state.cellLabelOff["0"]; /* dragged like the a, b, c labels */
+      zeroSprite.position.set(corners[0][0] + (zo ? zo.x : 0), corners[0][1] + (zo ? zo.y : 0), corners[0][2] + (zo ? zo.z : 0));
+      zeroSprite.userData.cellLab = "0"; zeroSprite.userData.anchor = new THREE.Vector3(corners[0][0], corners[0][1], corners[0][2]);
+      unitCellGroup.add(zeroSprite);
+    } else if (state.showUnitCellOrigin) {
+      var originMesh = new THREE.Mesh(unitCellSphereGeo, cornerMat);
+      originMesh.scale.setScalar(Math.max(state.unitCellOriginRad, 0.01));
+      originMesh.position.set(corners[0][0], corners[0][1], corners[0][2]);
+      unitCellGroup.add(originMesh);
+    }
+    function labelAt(corner, text, size, italic, colourCss) {
+      var sprite = makeTextSprite(text, size, italic, colourCss, !state.unitCellLabelHeavy);
+      var lo = state.cellLabelOff && state.cellLabelOff[text]; /* where the user dragged the label, relative to its corner */
+      sprite.position.set(corner[0] + (lo ? lo.x : 0), corner[1] + (lo ? lo.y : 0), corner[2] + (lo ? lo.z : 0));
+      sprite.userData.cellLab = text; sprite.userData.anchor = new THREE.Vector3(corner[0], corner[1], corner[2]);
       return sprite;
     }
     updateClipPlane(); /* fresh unit cell edges/labels just got created -- reapply the current clip plane to them */
@@ -18036,7 +18068,8 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
          information at all, for a cell so anisotropic that the shortest
          axis would otherwise be too small to read. */
       var totalLen = (proportional ? (len / maxLen) : 1) * AXIS_KEY_REACH;
-      var coneLen = Math.min(AXIS_KEY_CONE_LEN, totalLen * 0.6);
+      var heads = state.axisKeyHeads !== false; /* off: a plain bar, no cone at the end */
+      var coneLen = heads ? Math.min(AXIS_KEY_CONE_LEN, totalLen * 0.6) : 0;
       var shaftLen = Math.max(totalLen - coneLen, 0.001);
       var shaftR = AXIS_KEY_SHAFT_R, coneR = AXIS_KEY_CONE_R;
       var q = new THREE.Quaternion().setFromUnitVectors(YAXIS, dir);
@@ -18045,8 +18078,9 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
       m.shaft.quaternion.copy(q);
       m.shaft.scale.set(shaftR, shaftLen, shaftR);
       m.shaft.position.copy(dir).multiplyScalar(shaftLen / 2);
+      m.cone.visible = heads;
       m.cone.quaternion.copy(q);
-      m.cone.scale.set(coneR, coneLen, coneR);
+      m.cone.scale.set(coneR, Math.max(coneLen, 0.001), coneR);
       m.cone.position.copy(dir).multiplyScalar(shaftLen + coneLen / 2);
     });
     return true;
@@ -19793,7 +19827,8 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
         molSurfaceOpacity: state.molSurfaceOpacity,
         compressModelAsZip: state.compressModelAsZip,
         showUnitCellLabels: state.showUnitCellLabels,
-        axisKeyZoom: state.axisKeyZoom, axisKeyProportional: state.axisKeyProportional, axisKeyLabels: state.axisKeyLabels,
+        axisKeyZoom: state.axisKeyZoom, axisKeyProportional: state.axisKeyProportional, axisKeyLabels: state.axisKeyLabels, axisKeyHeads: state.axisKeyHeads,
+        unitCellLabelRgb: state.unitCellLabelRgb, showUnitCellOrigin: state.showUnitCellOrigin, unitCellOriginRad: state.unitCellOriginRad, unitCellOriginStyle: state.unitCellOriginStyle, unitCellLabelHeavy: state.unitCellLabelHeavy, unitCellLabelSize: state.unitCellLabelSize, cellLabelOff: state.cellLabelOff,
         normHDist: state.normHDist, normHHB: state.normHHB, normHHBMode: state.normHHBMode,
         showAxisKey: state.showAxisKey, axisKeyOffsetX: state.axisKeyOffsetX, axisKeyOffsetY: state.axisKeyOffsetY,
         showHBonds: state.showHBonds, showBondLengths: state.showBondLengths, showAtomProps: state.showAtomProps, showHBondTip: state.showHBondTip, hbSet: state.hbSet,
@@ -19898,6 +19933,14 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
       if (data.normHDist && typeof data.normHDist === "object") Object.keys(NORMH_DEFAULTS).forEach(function (k) { var v = data.normHDist[k]; if (typeof v === "number" && isFinite(v) && v > 0.5 && v < 2) state.normHDist[k] = v; });
       if (typeof data.axisKeyProportional === "boolean") state.axisKeyProportional = data.axisKeyProportional;
       if (typeof data.axisKeyLabels === "boolean") state.axisKeyLabels = data.axisKeyLabels;
+      if (typeof data.axisKeyHeads === "boolean") state.axisKeyHeads = data.axisKeyHeads;
+      if (typeof data.unitCellLabelRgb === "boolean") state.unitCellLabelRgb = data.unitCellLabelRgb;
+      if (typeof data.showUnitCellOrigin === "boolean") state.showUnitCellOrigin = data.showUnitCellOrigin;
+      if (data.hasOwnProperty("unitCellOriginRad")) state.unitCellOriginRad = clamp(data.unitCellOriginRad, 0.01, 1, state.unitCellOriginRad);
+      if (data.unitCellOriginStyle === "zero" || data.unitCellOriginStyle === "sphere") state.unitCellOriginStyle = data.unitCellOriginStyle;
+      if (typeof data.unitCellLabelHeavy === "boolean") state.unitCellLabelHeavy = data.unitCellLabelHeavy;
+      if (data.hasOwnProperty("unitCellLabelSize")) state.unitCellLabelSize = clamp(data.unitCellLabelSize, 0.1, 5, state.unitCellLabelSize);
+      if (data.cellLabelOff && typeof data.cellLabelOff === "object") state.cellLabelOff = data.cellLabelOff;
       /* the key's on/off state and where it was left are remembered too, so
          it comes back exactly as it was for the next structure/session
          (position is re-clamped to the window on every use) */
@@ -20276,6 +20319,11 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
     return ctx.measureText(text).width;
   }
   function el(t, c, x) { var e = document.createElement(t); if (c) e.className = c; if (x !== undefined) e.textContent = x; return e; }
+  /* A click mode (interactive grow, bond editor, measure ...) belongs to one submenu: leaving it -- closing it, opening any other menu or submenu, collapsing a menu around it -- switches the mode off.
+     Each mode registers its submenu here; every header click calls leaveModesFrom. */
+  var MODE_OWNERS = [];
+  function registerModeOwner(body, isOn, exit) { MODE_OWNERS.push({ el: body.parentElement, isOn: isOn, exit: exit }); }
+  function leaveModesFrom(clickedEl) { MODE_OWNERS.forEach(function (m) { if (m.isOn() && !m.el.contains(clickedEl)) m.exit(); }); }
   function section(p, title, startOpen, onToggle) {
     var s = el("div", "section" + (startOpen ? " open" : ""));
     var h = el("div", "sechead");
@@ -20285,6 +20333,7 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
     h.addEventListener("click", function () {
       s.classList.toggle("open");
       if (onToggle) onToggle(s.classList.contains("open"));
+      leaveModesFrom(s);
     });
     p.appendChild(s);
     return b;
@@ -20301,6 +20350,7 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
     h.addEventListener("click", function () {
       s.classList.toggle("open");
       if (onToggle) onToggle(s.classList.contains("open"));
+      leaveModesFrom(s);
     });
     p.appendChild(s);
     return b;
@@ -20820,7 +20870,8 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
       unitCellThickness: state.unitCellThickness, unitCellAxisColors: state.unitCellAxisColors,
       showAxisKey: state.showAxisKey, axisKeyZoom: state.axisKeyZoom,
       axisKeyOffsetX: state.axisKeyOffsetX, axisKeyOffsetY: state.axisKeyOffsetY,
-      axisKeyProportional: state.axisKeyProportional, axisKeyLabels: state.axisKeyLabels,
+      axisKeyProportional: state.axisKeyProportional, axisKeyLabels: state.axisKeyLabels, axisKeyHeads: state.axisKeyHeads,
+      unitCellLabelRgb: state.unitCellLabelRgb, showUnitCellOrigin: state.showUnitCellOrigin, unitCellOriginRad: state.unitCellOriginRad, unitCellOriginStyle: state.unitCellOriginStyle, unitCellLabelHeavy: state.unitCellLabelHeavy, unitCellLabelSize: state.unitCellLabelSize, cellLabelOff: state.cellLabelOff,
       showCoordPolyhedra: state.showCoordPolyhedra,
       coordPolyOpacity: state.coordPolyOpacity, coordPolyColorMode: state.coordPolyColorMode, coordPolyColor: state.coordPolyColor,
       coordPolyEdgeThickness: state.coordPolyEdgeThickness,
@@ -21090,6 +21141,14 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
     if (typeof data.axisKeyOffsetY === "number" && isFinite(data.axisKeyOffsetY)) state.axisKeyOffsetY = data.axisKeyOffsetY;
     if (typeof data.axisKeyProportional === "boolean") state.axisKeyProportional = data.axisKeyProportional;
     if (typeof data.axisKeyLabels === "boolean") state.axisKeyLabels = data.axisKeyLabels;
+    if (typeof data.axisKeyHeads === "boolean") state.axisKeyHeads = data.axisKeyHeads;
+    if (typeof data.unitCellLabelRgb === "boolean") state.unitCellLabelRgb = data.unitCellLabelRgb;
+    if (typeof data.showUnitCellOrigin === "boolean") state.showUnitCellOrigin = data.showUnitCellOrigin;
+    if (typeof data.unitCellOriginRad === "number" && isFinite(data.unitCellOriginRad)) state.unitCellOriginRad = Math.min(1, Math.max(0.01, data.unitCellOriginRad));
+    if (data.unitCellOriginStyle === "zero" || data.unitCellOriginStyle === "sphere") state.unitCellOriginStyle = data.unitCellOriginStyle;
+    if (typeof data.unitCellLabelHeavy === "boolean") state.unitCellLabelHeavy = data.unitCellLabelHeavy;
+    if (typeof data.unitCellLabelSize === "number" && isFinite(data.unitCellLabelSize)) state.unitCellLabelSize = Math.min(5, Math.max(0.1, data.unitCellLabelSize));
+    if (data.cellLabelOff && typeof data.cellLabelOff === "object") state.cellLabelOff = data.cellLabelOff;
     if (typeof data.showCoordPolyhedra === "boolean") state.showCoordPolyhedra = data.showCoordPolyhedra;
     if (typeof data.coordPolyOpacity === "number") state.coordPolyOpacity = data.coordPolyOpacity;
     if (typeof data.coordPolyEdgeThickness === "number") state.coordPolyEdgeThickness = data.coordPolyEdgeThickness;
@@ -23941,6 +24000,7 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
     button(rr, "Clear", "ghost", function () { C.show = false; U.showCb.checked = false; fcfRedraw(); }).title = "Removes the surfaces from the view. The map stays loaded and this menu stays: change the settings and press Redraw.";
     mb.appendChild(rr);
     var es = subsection(sec, "Erase", false, function (isOpen) { if (!isOpen && FCF.erase.on && FCF.erase.kind === "erase") fcfSetEraseMode(false); }), eb = el("div", "fcf-body"); es.appendChild(eb);
+    registerModeOwner(es, function () { return FCF.erase.on && FCF.erase.kind === "erase"; }, function () { fcfSetEraseMode(false); });
     U.eraseBtn = button(eb, "", "prominent", function () { fcfSetEraseMode(!(FCF.erase.on && FCF.erase.kind === "erase"), "erase"); }); U.eraseBtn.id = "fcfEraseBtn";
     fcfSelect(eb, "tool", [["blob", "hide the blob"], ["keep", "keep only the blob"], ["ball", "hide a ball"]], C.eraseTool, "Hide the connected blob under the pointer, keep only that blob and hide all the rest, or hide everything within a radius of the point clicked.", function (v) { C.eraseTool = v; fcfSyncErase(); });
     U.eraseRadiusRow = fcfNumber(eb, "radius", 0.2, 20, 0.1, C.eraseRadius, "\u00c5", function (v) { C.eraseRadius = v; });
@@ -23954,7 +24014,7 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
     U.resetBtn = button(ur, "Reset all", "ghost", function () { var D2 = FCF.data; if (D2) { D2[FCF.cfg.mapKind === "2fofc" ? "rules2" : "rules"] = []; fcfRulesUi(); fcfRedraw(); } }); U.resetBtn.title = "Removes every rule: all of the map is shown again.";
     eb.appendChild(ur);
     function fcfSyncErase() { U.eraseRadiusRow.style.display = C.eraseTool === "ball" ? "" : "none"; U.eraseCopiesRow.style.display = ""; U.eraseCopiesRow.sel.value = C.eraseTool === "ball" ? C.copiesBall : C.copiesBlob; }
-    var cs = subsection(sec, "Count electrons", false, function (isOpen) { if (!isOpen && FCF.erase.on && FCF.erase.kind === "count") fcfSetEraseMode(false); }), cb = el("div", "fcf-body"); cs.appendChild(cb);
+    var cs = subsection(sec, "Count electrons", false, function (isOpen) { if (!isOpen && FCF.erase.on && FCF.erase.kind === "count") fcfSetEraseMode(false); }), cb = el("div", "fcf-body"); cs.appendChild(cb); registerModeOwner(cs, function () { return FCF.erase.on && FCF.erase.kind === "count"; }, function () { fcfSetEraseMode(false); });
     U.countBtn = button(cb, "", "prominent", function () { fcfSetEraseMode(!(FCF.erase.on && FCF.erase.kind === "count"), "count"); }); U.countBtn.id = "fcfCountBtn";
     var vr = fcfNumber(cb, "probe", 0.2, 3, 0.1, C.countProbe, "Å", function (v) { C.countProbe = v; }); vr.title = "Radius of the probe that is added to the van der Waals radius of every atom: the space the probe can reach is the void that SQUEEZE counts. 1.2 Å is the usual choice; a larger probe keeps only the larger voids.";
     var vb = el("div", "btnrow"); button(vb, "Run SQUEEZE", "ghost", fcfDoCountVoids).title = "Finds the voids with the probe radius above and counts the electrons in each, with the SQUEEZE procedure (the guest density is refined in the voids, as in PLATON).";
@@ -24890,7 +24950,7 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
       "<p>Cuts away everything on one side of a plane, so you can see inside a structure, void or channel. You can have up to six planes at once.</p>" +
       "<h3>The list</h3><ul>" +
       "<li>The tick box switches a plane on. Click a row to select it; the controls below always belong to the selected plane.</li>" +
-      "<li><b>Add plane</b> starts a new plane with the selected plane&rsquo;s settings, so a parallel slab is one click and one position change. <b>Remove plane</b> deletes the selected one.</li>" +
+      "<li><b>Add plane</b> starts a new plane with the selected plane&rsquo;s settings, so a parallel slab is one click and one position change. <b>&times;</b> at the right of a row removes that plane (the last one stays); the colour swatch before it is the colour of the plane&rsquo;s solid faces.</li>" +
       "<li>Where several planes are on, an object is cut if any plane removes it.</li></ul>" +
       "<h3>Placing a plane</h3><ul>" +
       "<li>The <b>cut</b> slider moves it from the near edge (nothing cut) to the far edge (everything cut). <b>Invert</b> clips the other side.</li>" +
@@ -25150,10 +25210,12 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
     var paramsTab = subsection(structC, "Metadata", false);
     var atomsTab = subsection(structC, "Edit atoms", false);
     var bondsTab = subsection(structC, "Edit bonds", false, function (isOpen) { if (!isOpen) exitBondEditMode(); });
+    registerModeOwner(bondsTab, function () { return state.bondEditMode; }, exitBondEditMode);
     var neutronTab = subsection(structC, "Neutron normalisation", false);
     var hostTab = subsection(structC, "Host", false);
     var guestTab = subsection(structC, "Guest", false);
     var atomEditTab = subsection(structC, "Create/Move Atoms", false, function (isOpen) { if (!isOpen) exitAtomEditMode(); });
+    registerModeOwner(atomEditTab, function () { return state.atomEditUiMode; }, exitAtomEditMode);
     atomEditTab.parentElement.id = "atomEditSection";
     var addHTab = subsection(structC, "Add missing H atoms", false, function (isOpen) { addHOpen = isOpen; if (isOpen) refreshAddHButton(); });
     addHTab.parentElement.id = "addHSection";
@@ -25173,7 +25235,6 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
     ucStyleShowTg.id = "showUnitCellStyleTg"; ucStyleShowTg.setAttribute("data-sync-key", "showUnitCell");
     var ucRow = el("div", "ctl-inline");
     ucRow.style.justifyContent = "space-between";
-    var labelAxesTg = toggle(ucRow, "Label axes", state.showUnitCellLabels, function (b) { state.showUnitCellLabels = b; renderUnitCell(); persistPreferences(); });
     var rgbTg = toggle(ucRow, "RGB axes", state.unitCellAxisColors, function (b) { state.unitCellAxisColors = b; renderUnitCell(); persistPreferences(); });
     var ucColorWrap = el("div", "ctl-color");
     ucColorWrap.appendChild(el("label", null, "Cell colour"));
@@ -25181,27 +25242,58 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
     ucColorWrap.appendChild(ucColorSw);
     ucRow.appendChild(ucColorWrap);
     unitCellBody.appendChild(ucRow);
-    slider(unitCellBody, "Line thickness", 0.01, 0.15, 0.005, state.unitCellThickness, U.ang, function (v) { state.unitCellThickness = v; renderUnitCell(); persistPreferences(); });
-    /* everything below the divider is the axis KEY's own settings, not the
-       unit cell's */
-    unitCellBody.appendChild(el("hr", "divider"));
-    var akStyleShowTg = toggle(unitCellBody, "Show axis key", state.showAxisKey, setShowAxisKey);
+    var labRow = el("div", "ctl-inline");
+    labRow.style.justifyContent = "space-between";
+    var labelAxesTg = toggle(labRow, "Label axes", state.showUnitCellLabels, function (b) { state.showUnitCellLabels = b; renderUnitCell(); persistPreferences(); });
+    var rgbLabTg = toggle(labRow, "RGB labels", state.unitCellLabelRgb, function (b) { state.unitCellLabelRgb = b; renderUnitCell(); persistPreferences(); });
+    rgbLabTg.parentNode.title = "On: the a, b, c labels are red, green, blue. Off: the labels have the cell colour (the colour of the non-RGB edges).";
+    var boldTg = toggle(labRow, "Bold", state.unitCellLabelHeavy === true, function (b) { state.unitCellLabelHeavy = b; renderUnitCell(); persistPreferences(); });
+    boldTg.parentNode.title = "Bold or normal weight for the a, b, c labels and the 0 of the origin.";
+    var labSz = el("span"); labSz.style.display = "inline-flex"; labSz.style.alignItems = "center"; labSz.style.gap = "6px"; labRow.appendChild(labSz);
+    labSz.appendChild(el("span", "inline-label", "size"));
+    var labNum = el("input"); labNum.type = "number"; labNum.className = "num"; labNum.min = 0.3; labNum.max = 5; labNum.step = 0.1; labNum.value = state.unitCellLabelSize;
+    labNum.title = "Size of the a, b, c labels (1 = the standard size). Drag a label in the model to move it (the same way as an atom label); double-click it to put it back.";
+    labNum.addEventListener("input", function () { var v = parseFloat(labNum.value); if (isFinite(v) && v >= 0.1) { state.unitCellLabelSize = Math.min(5, v); renderUnitCell(); persistPreferences(); } });
+    labSz.appendChild(labNum);
+    var labPad = el("span", "unit", U.ang); labPad.style.visibility = "hidden"; labSz.appendChild(labPad); /* same width as the unit of the origin size below, so the two size boxes line up */
+    unitCellBody.appendChild(labRow);
+    var orgRow = el("div", "ctl-inline");
+    var orgTg = toggle(orgRow, "Show origin", state.showUnitCellOrigin, function (b) { state.showUnitCellOrigin = b; renderUnitCell(); persistPreferences(); });
+    orgTg.parentNode.title = "The origin of the cell, as a sphere or as a 0, in the colour of the ordinary (non-RGB) cell edges.";
+    var orgSel = document.createElement("select"); orgSel.className = "sel sel-narrow"; orgSel.style.width = "78px"; orgSel.style.flex = "0 0 78px"; orgSel.style.marginLeft = "6px"; orgSel.style.marginRight = "auto";
+    [["sphere", "sphere"], ["zero", "0"]].forEach(function (o) { var op = document.createElement("option"); op.value = o[0]; op.textContent = o[1]; if (o[0] === state.unitCellOriginStyle) op.selected = true; orgSel.appendChild(op); });
+    orgSel.title = "How the origin is shown: a sphere, or an upright 0 (same size as the a, b, c labels, always in the cell colour).";
+    orgSel.addEventListener("change", function () { state.unitCellOriginStyle = orgSel.value; orgSz.style.display = orgSel.value === "zero" ? "none" : "inline-flex"; renderUnitCell(); persistPreferences(); });
+    orgRow.appendChild(orgSel);
+    orgRow.style.justifyContent = "space-between"; /* the size group sits at the right, under the size of the axis labels */
+    var orgSz = el("span"); orgSz.style.display = state.unitCellOriginStyle === "zero" ? "none" : "inline-flex"; orgSz.style.alignItems = "center"; orgSz.style.gap = "6px"; orgRow.appendChild(orgSz);
+    var orgLbl = el("span", "inline-label", "size"); orgSz.appendChild(orgLbl);
+    var orgNum = el("input"); orgNum.type = "number"; orgNum.className = "num"; orgNum.min = 0.01; orgNum.max = 1; orgNum.step = 0.01; orgNum.value = state.unitCellOriginRad;
+    orgNum.title = "Radius of the origin sphere";
+    orgNum.addEventListener("input", function () { var v = parseFloat(orgNum.value); if (isFinite(v) && v >= 0.01) { state.unitCellOriginRad = Math.min(1, v); renderUnitCell(); persistPreferences(); } });
+    orgSz.appendChild(orgNum); orgSz.appendChild(el("span", "unit", U.ang));
+    unitCellBody.appendChild(orgRow);
+    slider(unitCellBody, "Line thickness", 0.01, 0.15, 0.005, state.unitCellThickness, U.ang, function (v) { state.unitCellThickness = v; renderUnitCell(); persistPreferences(); }, true);
+    /* the axis KEY's own settings have a submenu of their own, below Unit cell */
+    var akBody = subsection(styleC, "Axis key", false);
+    var akRow = el("div", "ctl-inline"); akRow.style.justifyContent = "space-between";
+    var akStyleShowTg = toggle(akRow, "Show axis key", state.showAxisKey, setShowAxisKey);
     akStyleShowTg.id = "showAxisKeyStyleTg"; akStyleShowTg.setAttribute("data-sync-key", "showAxisKey");
     akStyleShowTg.title = "Echoes Display > Show axis key (and the k key).";
-    slider(unitCellBody, "Axis key zoom", 0.4, 3, 0.1, state.axisKeyZoom, "\u00D7", function (v) { state.axisKeyZoom = v; persistPreferences(); });
-    toggle(unitCellBody, "Axis key: proportional lengths", state.axisKeyProportional, function (b) { state.axisKeyProportional = b; persistPreferences(); }).title =
+    var akHeadTg = toggle(akRow, "Arrow heads", state.axisKeyHeads !== false, function (b) { state.axisKeyHeads = b; persistPreferences(); });
+    akHeadTg.parentNode.title = "On (default): a cone at the end of each arrow. Off: plain bars.";
+    akBody.appendChild(akRow);
+    slider(akBody, "Zoom", 0.4, 3, 0.1, state.axisKeyZoom, "\u00D7", function (v) { state.axisKeyZoom = v; persistPreferences(); });
+    toggle(akBody, "Proportional lengths", state.axisKeyProportional, function (b) { state.axisKeyProportional = b; persistPreferences(); }).parentNode.title =
       "On (default): each arrow's length reflects the real a/b/c cell edge length. Off: all three arrows are drawn the same length -- orientation only, no length information.";
-    toggle(unitCellBody, "Axis key: show labels a, b, c", state.axisKeyLabels, function (b) { state.axisKeyLabels = b; persistPreferences(); }).title =
+    toggle(akBody, "Show labels a, b, c", state.axisKeyLabels, function (b) { state.axisKeyLabels = b; persistPreferences(); }).parentNode.title =
       "Letter at the tip of each arrow, in that arrow's colour.";
     /* A dragged-away key can end up anywhere (including, deliberately, slid
        out of sight behind the sidebar/header -- see axisKeyClamp()'s own
        comment) with no visible arrow left to grab it back by -- this is the
        one way out of that dead end, short of reloading. Clearing the
-       remembered offset (rather than computing a position directly here)
-       reuses axisKeyPosition()'s own existing "not yet placed" default-
-       resolve logic, so this button and a brand-new key's first-ever
-       appearance land in exactly the same place by construction. */
-    button(unitCellBody, "Reset key position", "ghost mini", function () {
+       remembered offset reuses axisKeyPosition()'s own default-resolve logic. */
+    button(akBody, "Reset key position", "ghost mini", function () {
       state.axisKeyOffsetX = null; state.axisKeyOffsetY = null; persistPreferences();
     }).title = "Bring the axis key back to the bottom-left corner of the model panel (useful if it's been dragged out of view).";
 
@@ -25343,6 +25435,7 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
        means and why it's placed as a free (non-symmetry-tracked) rigid
        body. */
     var addGuestTab = subsection(structC, "Add guest", false, function (isOpen) { if (!isOpen) exitGuestDragMode(); });
+    registerModeOwner(addGuestTab, function () { return state.guestDragMode; }, exitGuestDragMode);
     addGuestTab.parentElement.id = "addGuestSection";
     var guestDropZone = el("div", "guest-dropzone", "Drop guest CIF, RES or INS here");
     addGuestTab.appendChild(guestDropZone);
@@ -26071,12 +26164,12 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
       refreshClipList(); syncClipUi(); updateClipPlane(true); persistPreferences();
     });
     clipAddBtn.title = "Add a plane that starts with the selected plane's settings (up to " + CLIP_MAX + ").";
-    var clipDelBtn = button(clipListBtnRow, "Remove plane", "ghost", function () {
+    function removeClipPlane(i) { /* the x at the right of a row */
       if (clipCount() <= 1) return;
-      state.clipPlanes.splice(state.clipSel, 1); state.clipSel = Math.min(state.clipSel, clipCount() - 1);
+      state.clipPlanes.splice(i, 1);
+      if (i < state.clipSel || state.clipSel >= clipCount()) state.clipSel = Math.max(0, state.clipSel - 1);
       refreshClipList(); syncClipUi(); updateClipPlane(true); persistPreferences();
-    });
-    clipDelBtn.title = "Remove the selected plane.";
+    }
     clipBody.appendChild(clipListBtnRow);
     function refreshClipList() {
       clipListBox.innerHTML = "";
@@ -26090,11 +26183,13 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
         });
         var nm = el("span", "clip-name", c.name);
         var chip = el("span", "clip-chip"); chip.style.background = c.clipCapColor; chip.title = "Colour of this plane's solid cut faces";
-        row.appendChild(cb); row.appendChild(nm); row.appendChild(chip);
+        var xb = el("button", "clip-x", "\u00d7"); xb.type = "button"; xb.title = "Remove this plane"; xb.style.visibility = clipCount() <= 1 ? "hidden" : "visible";
+        xb.addEventListener("click", function (e) { e.stopPropagation(); removeClipPlane(i); });
+        row.appendChild(cb); row.appendChild(nm); row.appendChild(chip); row.appendChild(xb);
         row.addEventListener("click", function () { if (state.clipSel === i) return; state.clipSel = i; refreshClipList(); syncClipUi(); updateClipPlane(true); });
         clipListBox.appendChild(row);
       });
-      clipAddBtn.disabled = clipCount() >= CLIP_MAX; clipDelBtn.disabled = clipCount() <= 1;
+      clipAddBtn.disabled = clipCount() >= CLIP_MAX;
     }
     var clipNameRow = el("div", "ctl-inline");
     clipNameRow.appendChild(el("label", "plain", "name"));
@@ -26140,20 +26235,6 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
     });
     clipInvertTg.id = "clipPlaneInvertTg";
     clipBody.appendChild(el("hr", "divider"));
-    var clipCapRow = el("div", "ctl-inline");
-    var clipCapTg = toggle(clipCapRow, "Solid cut faces", P.clipCapEnabled, function (v) { P.clipCapEnabled = v; updateClipPlane(); persistPreferences(); });
-    clipCapTg.id = "clipCapTg"; clipCapTg.parentNode.title = "Close the cut faces of clipped objects with a solid colour, only where they are cut. Choose which kinds below. Off: clipped objects are hollow.";
-    var clipCapSwatch = colorSwatch(cssToHex(P.clipCapColor), function (hex) { P.clipCapColor = hexToCss(hex); refreshClipList(); persistPreferences(); });
-    clipCapSwatch.id = "clipCapColor"; clipCapSwatch.title = "Colour of the cut faces";
-    clipCapRow.appendChild(clipCapSwatch); clipBody.appendChild(clipCapRow);
-    /* which kinds of object get a solid face (each also has to be clipped by this plane, see Apply to) */
-    var clipCapCatRow1 = el("div", "toggle-row2"), clipCapCatRow2 = el("div", "toggle-row2");
-    var clipCapAtomsTg = toggle(clipCapCatRow1, "Atoms and bonds", P.clipCapAtoms, function (v) { P.clipCapAtoms = v; updateClipPlane(); persistPreferences(); }); clipCapAtomsTg.id = "clipCapAtomsTg";
-    var clipCapVoidTg = toggle(clipCapCatRow1, "Voids", P.clipCapVoid, function (v) { P.clipCapVoid = v; updateClipPlane(); persistPreferences(); }); clipCapVoidTg.id = "clipCapVoidTg";
-    var clipCapChannelTg = toggle(clipCapCatRow2, "Channels", P.clipCapChannel, function (v) { P.clipCapChannel = v; updateClipPlane(); persistPreferences(); }); clipCapChannelTg.id = "clipCapChannelTg";
-    var clipCapMolTg = toggle(clipCapCatRow2, "Molecular surface", P.clipCapMolSurf, function (v) { P.clipCapMolSurf = v; updateClipPlane(); persistPreferences(); }); clipCapMolTg.id = "clipCapMolSurfTg";
-    clipBody.appendChild(clipCapCatRow1); clipBody.appendChild(clipCapCatRow2);
-    clipBody.appendChild(el("hr", "divider"));
     var clipApplyLbl = el("div", "hint"); clipApplyLbl.textContent = "Apply to:";
     clipBody.appendChild(clipApplyLbl);
     var clipApplyRow1 = el("div", "toggle-row2");
@@ -26186,6 +26267,20 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
     });
     clipApplyUnitCellTg.id = "clipPlaneApplyUnitCellTg";
     clipBody.appendChild(clipApplyRow3);
+    clipBody.appendChild(el("hr", "divider"));
+    var clipCapRow = el("div", "ctl-inline");
+    var clipCapTg = toggle(clipCapRow, "Solid cut faces", P.clipCapEnabled, function (v) { P.clipCapEnabled = v; updateClipPlane(); persistPreferences(); });
+    clipCapTg.id = "clipCapTg"; clipCapTg.parentNode.title = "Close the cut faces of clipped objects with a solid colour, only where they are cut. Choose which kinds below. Off: clipped objects are hollow.";
+    var clipCapSwatch = colorSwatch(cssToHex(P.clipCapColor), function (hex) { P.clipCapColor = hexToCss(hex); refreshClipList(); persistPreferences(); });
+    clipCapSwatch.id = "clipCapColor"; clipCapSwatch.title = "Colour of the cut faces";
+    clipCapRow.appendChild(clipCapSwatch); clipBody.appendChild(clipCapRow);
+    /* which kinds of object get a solid face (each also has to be clipped by this plane, see Apply to) */
+    var clipCapCatRow1 = el("div", "toggle-row2"), clipCapCatRow2 = el("div", "toggle-row2");
+    var clipCapAtomsTg = toggle(clipCapCatRow1, "Atoms and bonds", P.clipCapAtoms, function (v) { P.clipCapAtoms = v; updateClipPlane(); persistPreferences(); }); clipCapAtomsTg.id = "clipCapAtomsTg";
+    var clipCapVoidTg = toggle(clipCapCatRow1, "Voids", P.clipCapVoid, function (v) { P.clipCapVoid = v; updateClipPlane(); persistPreferences(); }); clipCapVoidTg.id = "clipCapVoidTg";
+    var clipCapChannelTg = toggle(clipCapCatRow2, "Channels", P.clipCapChannel, function (v) { P.clipCapChannel = v; updateClipPlane(); persistPreferences(); }); clipCapChannelTg.id = "clipCapChannelTg";
+    var clipCapMolTg = toggle(clipCapCatRow2, "Molecular surface", P.clipCapMolSurf, function (v) { P.clipCapMolSurf = v; updateClipPlane(); persistPreferences(); }); clipCapMolTg.id = "clipCapMolSurfTg";
+    clipBody.appendChild(clipCapCatRow1); clipBody.appendChild(clipCapCatRow2);
     clipBody.appendChild(el("hr", "divider"));
     var clipModeRow = radioRow(clipBody, "clipPlaneMode", [["view", "Perpendicular to view"], ["hkl", "Perpendicular to (hkl)"]], P.clipPlaneMode, function (v) {
       P.clipPlaneMode = v; updateClipPlaneHklVisibility(); updateClipPlane(); persistPreferences();
@@ -26279,6 +26374,7 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
        onToggle above) exits it, same as Autorotate stopping on its own
        subsection close right above. */
     var walkBody = subsection(cifDispC, "Walk mode", false, function (isOpen) { if (!isOpen) exitWalkMode(); });
+    registerModeOwner(walkBody, function () { return state.walkMode; }, exitWalkMode);
     var walkSpeedSl = labelSlider(walkBody, "Walk speed (scroll)", 0.2, 3, 0.1, state.walkSpeed, function (v) { state.walkSpeed = v; persistPreferences(); });
     walkSpeedSl.id = "walkSpeedRange";
     var walkPanScaleSl = labelSlider(walkBody, "Pan sensitivity", 0.01, 0.1, 0.005, state.walkPanScale, function (v) { state.walkPanScale = v; persistPreferences(); });
@@ -26405,6 +26501,8 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
       if (isOpen) closeOtherGrowSubs(molNeighborTab.parentElement);
     });
     molNeighborTab.parentElement.id = "molNeighborSection";
+    registerModeOwner(mouseTab, function () { return state.growMode; }, exitGrowMode);
+    registerModeOwner(molNeighborTab, function () { return state.molNeighborMode; }, exitMolNeighborMode);
     /* which neighbours are previewed: everything within a radius (Sphere of inclusion, radius box beside its radio) or what is H-bonded to the structure */
     function molNeighborConnRadio(kind, text, tip) {
       var lbl = el("label", "radio"), inp = document.createElement("input"); inp.type = "radio"; inp.name = "molNeighborConn"; inp.value = kind;
@@ -26650,6 +26748,7 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
        regardless of what it currently is (its own toggle-if-same-else-set
        logic reduces to plain null either way when null is what's passed). */
     var voidMoveCopyC = subsection(vcC, "Move/Copy/Recolour", false, function (isOpen) { if (!isOpen && state.voidUiMode) setVoidUiMode(null); });
+    registerModeOwner(voidMoveCopyC, function () { return state.voidUiMode; }, function () { setVoidUiMode(null); });
     voidMoveCopyC.parentElement.id = "voidMoveCopySubsec";
     var voidMoveCopyBody = el("div"); voidMoveCopyBody.id = "voidMoveCopyBody"; voidMoveCopyC.appendChild(voidMoveCopyBody);
     var voidFragC = subsection(vcC, "Fragments", false);
@@ -26694,6 +26793,7 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
 
     /* Distances, angles and torsion angles kept in the model (see the Measure block). Closing the submenu leaves the measuring mode. */
     var measureC = subsection(sgC, "Measure", false, function (isOpen) { if (!isOpen) exitMeasureMode(); });
+    registerModeOwner(measureC, function () { return state.measureMode; }, exitMeasureMode);
     buildMeasureUI(measureC);
     var planesC = subsection(sgC, "Planes", false, function (isOpen) { PL.open = isOpen; renderMeasurements(); });
     buildPlanesUI(planesC);
@@ -27478,7 +27578,7 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
       "<p>Clicking one of these black spheres adds the whole connected fragment it belongs to -- the same Fragment-unit growth Mouse's own grow mode uses -- and the preview then refreshes around the newly-larger structure: any black sphere the new fragment happened to reach simply stops being previewed (it's a real atom now), and a fresh ring of black spheres appears around whatever's now the edge of the structure. Repeating this lets a structure be built out one fragment at a time, following whichever direction actually looks interesting, rather than growing everything within reach at once. Leaving Molecular neighbourhood -- pressing its button again, closing its own tab, switching to Mouse/Pack/Symmetry, or opening a different section entirely -- discards whatever black spheres are still on screen; nothing about them is ever kept. Like grow mode, it needs a CIF that still has its symmetry information. <b>Expand all</b> adds the fragment of every preview sphere that is displayed now, as if each had been clicked (grow mode must be on, so that the previews exist); the new previews that appear afterwards are not expanded, so press it again for the next layer. It is one undo step.</p>" +
       "<p>The <b>Display</b> section, just below Grow, is always available. Its own general settings hold <b>Show ASU only</b> paired with <b>Show atom labels</b>, then <b>Show unit cell</b> paired with <b>Show axis key</b>, then <b>Show hydrogen atoms</b> paired with <b>Show H bonds</b>, then <b>Immobilise view</b> (see View controls) paired with <b>Show bond lengths</b>; a <b>Background colour</b> swatch; <b>Centering</b> (All/Visible/Selected atoms, with an Apply button that only appears for \"Selected atoms\", since that mode is otherwise frozen at whatever it was last applied to, plus a <b>Recenter</b> button that returns the rotation centre to its default position after any Shift + Ctrl + left-drag panning); <b>Set scale</b>, an arbitrary whole-number reference for the current zoom level -- bigger means more zoomed in, updates live as you zoom, and can be typed into directly (it carries no physical unit; its purpose is matching the same apparent zoom between different structures rather than measuring anything); and duplicate <b>Select all</b> / <b>Clear selection</b> / <b>Hide selection</b> / <b>Unhide all</b> buttons for convenience, identical to the ones in Structure &gt; Edit atoms. Nested inside Display: <b>Direction</b>, a <b>View direction</b> set of crystallographic view shortcuts -- buttons for looking straight down each cell axis (a, b, c) and perpendicular to each pair-wise plane (bc, ac, ab), a general <b>[hkl]</b> field for viewing along any specific direction entered as its own three numbers, the <b>Current view: [h k l]</b> readout (the lattice direction closest to where you are looking, updated live as you rotate, indices up to the cell lengths in &Aring;, at most 30) with its <b>Exact view</b> button (turns the model by the smallest rotation that makes the view exactly along that direction, with no extra spin about the view axis; the same as SHELX GUI's Adjust to exact view), and <b>View along vector</b> / <b>View perpendicular to plane</b> (see \"Viewing along a vector or a plane\" below), which orient the camera from a selection of atoms instead. The appearance of the unit cell, the axis key and the atom labels lives in Style (see \"Unit cell, axis key and atomic labels (Style)\" below).</p>" +
       "<h3>Unit cell, axis key and atomic labels (Style)</h3>" +
-      "<p><b>Style &gt; Unit cell</b> starts with a <b>Show unit cell</b> checkbox that echoes Display's checkbox of the same name and the <b>c</b> key -- change any one and the others follow. Below it: a <b>Label axes</b> toggle for the a/b/c corner labels, a <b>RGB axes</b> option to colour the a/b/c edges red/green/blue, the cell's own <b>Cell colour</b>, and <b>line thickness</b> -- all of these, plus whether the cell is shown, are remembered between structures and when the app is closed and reopened. Each corner label sits genuinely at that corner in 3D and is occluded normally by anything nearer the camera (an atom, an L.S. plane, ...), not painted on top of everything regardless of what's actually in front of it. A divider then separates the cell's settings from the <b>axis key's</b> own: a <b>Show axis key</b> checkbox (echoing Display's, and the <b>k</b> key), the key's <b>zoom</b> (scales the whole key -- arrow length and thickness, arrowheads and letters alike), <b>proportional lengths</b> (arrow lengths follow the real a/b/c edge lengths, or all equal when off), <b>show labels a, b, c</b> (a letter beside each arrow tip, in the arrow's own red/green/blue on a transparent background, scaling with the key's zoom and positioned smoothly so it never jumps as the model rotates; on by default, remembered between sessions, and included in exported images along with the key itself), and <b>Reset key position</b>. All of the key's settings -- whether it is shown, where you dragged it, its zoom, proportional lengths and labels -- are remembered between structures and when the app is closed and reopened (a saved project file still restores its own).</p>" +
+      "<p><b>Style &gt; Unit cell</b> starts with a <b>Show unit cell</b> checkbox that echoes Display's checkbox of the same name and the <b>c</b> key -- change any one and the others follow. Below it: a <b>Label axes</b> toggle for the a/b/c corner labels, a <b>RGB axes</b> option to colour the a/b/c edges red/green/blue, the cell's own <b>Cell colour</b>, <b>RGB labels</b> (on: the labels are red/green/blue; off: the labels have the cell colour) and, on the same line, their <b>size</b> (1 = standard; a label &mdash; and the 0 of the origin &mdash; can also be <b>dragged</b> with the mouse, exactly like an atom label, and a double-click puts it back at its corner), then <b>Bold</b> (off by default; bold or normal weight for the a, b, c labels and the 0), one line with <b>Show origin</b>, a choice of <b>sphere</b> or <b>0</b> (an upright 0 at the origin, the same size as the a, b, c labels and always in the cell colour) and, for the sphere, its <b>size</b> (a sphere in the colour of the ordinary edges; the size is its radius in &Aring;, 0.25 by default) and the <b>line thickness</b> -- all of these, plus whether the cell is shown, are remembered between structures and when the app is closed and reopened. Each corner label sits genuinely at that corner in 3D and is occluded normally by anything nearer the camera (an atom, an L.S. plane, ...), not painted on top of everything regardless of what's actually in front of it. The <b>axis key</b>'s own settings have a submenu of their own, <b>Style &gt; Axis key</b>, just below Unit cell: a <b>Show axis key</b> checkbox (echoing Display's, and the <b>k</b> key), <b>Arrow heads</b> (the cone at the end of each arrow; switch it off for plain bars), the key's <b>zoom</b> (scales the whole key -- arrow length and thickness, arrowheads and letters alike), <b>proportional lengths</b> (arrow lengths follow the real a/b/c edge lengths, or all equal when off), <b>show labels a, b, c</b> (a letter beside each arrow tip, in the arrow's own red/green/blue on a transparent background, scaling with the key's zoom and positioned smoothly so it never jumps as the model rotates; on by default, and included in exported images along with the key itself), and <b>Reset key position</b>. All of the key's settings -- whether it is shown, where you dragged it, its zoom, arrow heads, proportional lengths and labels -- are remembered between structures and when the app is closed and reopened (a saved project file still restores its own).</p>" +
       "<p><b>Style &gt; Atomic labels</b> (moved here from Display, where it was called Labels) holds <b>Show atom labels</b> -- again echoing Display's checkbox of the same name and the <b>l</b> key -- plus <b>Contrasting outline</b>, <b>Font</b>, <b>Colour</b>, <b>Size</b>, <b>Scale labels with the model</b> (on, the default: the labels grow and shrink as the view is zoomed, like the model, and stay beside their atoms, up and to the right as in SHELX_GUI; off: they keep one size on the screen), and the buttons that label or unlabel the selected atoms and unfix dragged labels.</p>" +
       "<p>Growing by clicking (atom or fragment), by sphere of inclusion, by an explicit packing range (Pack), and by a specific chosen symmetry operation or translation (Symmetry) are all implemented, as described above. Only CIFs with an explicit list of symmetry operators are supported -- one that gives only a space group name or number, with no operator list, is read as P1 (no symmetry) since looking up operators from thousands of possible space group settings isn't implemented.</p>" +
       "<h3>Host and guest are independent layers</h3>" +
@@ -27512,7 +27612,7 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
       "<h3>Show H bonds</h3>" +
       "<p>The H bonds are listed, edited and added to by hand in <b>Structure &gt; Hydrogen bonds</b>, which also searches for weak C-H&middot;&middot;&middot;A bonds and for bonds to pi systems; the description below is the classical kind. Unchecked by default, and remembered when the app is closed and reopened. It belongs to the app rather than to a saved project: opening a project keeps the setting as it is, whatever it was when the project was saved. When on, every currently-displayed atom (host and guest together, whichever layers are visible) is scanned for probable hydrogen bonds and each one found is drawn as a short red dashed line. This is a geometric estimate, not a quantum-mechanical one: a hydrogen counts as a candidate donor if it's covalently bonded to exactly one N, O, S, or Cl atom, and a bond is drawn to any other N, O, S, or Cl atom that sits within a plausible contact distance of that hydrogen and roughly in line with its own donor -- the same two criteria (distance and near-linearity) tools like Mercury use for a first pass, so \"probable\" is the right word for what's shown rather than a certainty. It updates automatically whenever the structure changes, the same as ordinary bonds.</p>" +
       "<h3>Mode buttons</h3>" +
-      "<p>A few buttons do not act once but switch an interactive mode on and off: <b>Interactive bond editor</b>, <b>Click to add atom</b>, <b>Move atom</b> and <b>Move selection</b> (Create/Move atoms), <b>Drag/reorient guest</b>, <b>Interactive grow mode</b> (in Mouse, and again in Molecular neighbourhood), <b>Move</b>, <b>Copy</b> and <b>Recolour</b> (Void/Channel Analysis) <b>Walk through structure</b> (Display &gt; Walk mode), and <b>Record</b> and <b>Pause</b> (Macro; one of the two is always on). They are shaded warm grey with a small hollow ring in front of the text, unlike the plain outlined buttons that act at once. While a mode is on the button turns red and the ring is filled; press it again, or another mode button, to leave the mode. <b>Interactive grow mode</b> also suspends bond selection while it is on, so a click that lands on a bond by mistake selects nothing; the Allow bond selection setting is untouched and works again when the mode is off.</p>" +
+      "<p>A few buttons do not act once but switch an interactive mode on and off: <b>Interactive bond editor</b>, <b>Click to add atom</b>, <b>Move atom</b> and <b>Move selection</b> (Create/Move atoms), <b>Drag/reorient guest</b>, <b>Interactive grow mode</b> (in Mouse, and again in Molecular neighbourhood), <b>Move</b>, <b>Copy</b> and <b>Recolour</b> (Void/Channel Analysis) <b>Walk through structure</b> (Display &gt; Walk mode), and <b>Record</b> and <b>Pause</b> (Macro; one of the two is always on). A mode switches itself off when you leave its menu: close the submenu, or open any other menu or submenu. They are shaded warm grey with a small hollow ring in front of the text, unlike the plain outlined buttons that act at once. While a mode is on the button turns red and the ring is filled; press it again, or another mode button, to leave the mode. <b>Interactive grow mode</b> also suspends bond selection while it is on, so a click that lands on a bond by mistake selects nothing; the Allow bond selection setting is untouched and works again when the mode is off.</p>" +
       "<p><b>Move selection</b> (Create/Move Atoms, just below Move atom) is Move atom for a whole selection: with the mode on, press on one of the selected atoms and drag, and every selected atom moves together in the plane of the screen, in one undo step, exactly as one atom does in Move atom. Pressing anywhere else still selects atoms and turns the view, so the selection can be made or changed without leaving the mode. In a structure with symmetry the move is made on the asymmetric-unit sites, as for Move atom, so the symmetry copies of the moved atoms follow them; if the selection holds several copies of the same site, only one of them is dragged and the others follow it by symmetry. Press the button again, or leave the Create/Move Atoms submenu, to turn it off.</p>" +
       "<h3>Hydrogen bonds</h3>" +
       "<p><b>Structure &gt; Hydrogen bonds</b> lists every hydrogen bond found in what is displayed, one line each: a <b>tick box</b> that shows or hides it, <b>D</b>, <b>H</b>, <b>A</b>, the <b>symmetry operator</b> that generates A from the asymmetric unit, and an <b>x</b> that deletes it. D is always the atom of the asymmetric unit and A the symmetry-generated one, so a bond that appears in many displayed copies of the structure is listed once (and all its copies follow the tick box); when A lies in the same asymmetric-unit image as D (an intramolecular bond) the operator is left empty. The list is sorted by kind, shown by the coloured bar at the left of a line (classical, weak, to a pi system, added by hand); point at a line for its distances and angle. <b>Show H bonds</b> (at the top of the submenu and in Display: one setting) draws the dashed lines; while the submenu is open the list is kept up to date even if they are not drawn. <b>Show all</b> and <b>Hide all</b> set every tick box, <b>Copy</b> puts the table (with D-H, H&middot;&middot;&middot;A, D&middot;&middot;&middot;A and the angle, esds where the atoms have them) on the clipboard, and <b>Restore (n)</b> brings back the bonds that were deleted. The ticks, the deletions and the bonds added by hand are saved with the model; the detection criteria are remembered by the app.</p>" +
@@ -27536,7 +27636,7 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
       "<p><b>Normalise H atoms</b>, in the <b>Structure &gt; Neutron normalisation</b> submenu (below Edit bonds), corrects the hydrogen positions of an X-ray structure. X-ray H atoms sit about 0.1 &Aring; too close to their parent atom, which matters for anything that measures space next to H (voids, channels, close contacts). Each H atom is moved along its existing X&ndash;H direction to a typical neutron-diffraction distance (C&ndash;H 1.083, N&ndash;H 1.009, O&ndash;H 0.983, B&ndash;H 1.19, S&ndash;H 1.34 &Aring;; after Allen &amp; Bruno, <i>Acta Cryst.</i> B66, 380 (2010)); the five boxes above the button hold these values and can be edited, and are remembered between sessions. The parent is the nearest non-H atom within 1.45 &Aring; (symmetry images included). An H with two parents at similar distances (a bridging H), one with no parent in range, or one on a parent element with no distance set is left alone, and the status line says how many. It acts on the selected H atoms, or on <b>every</b> H atom when none is selected, and <b>Undo</b> restores the old positions. For a CIF-based structure the change is made on the asymmetric-unit site, so every symmetry copy moves together and the symmetry stays exact. As a macro command it is <span class='mono'>NORMALISE_H</span> (it uses whatever distances are currently set).</p>" +
       "<p><b>Hydrogen-bonded O&ndash;H and N&ndash;H: distance-dependent.</b> This tick box, below the five distance boxes, applies the method of Lusi and Barbour (<i>Cryst. Growth Des.</i> <b>11</b>, 5515 (2011)) to the H atoms of O&ndash;H and N&ndash;H groups that donate a hydrogen bond to O, N or Cl. Neutron data show that the D&ndash;H and H&middot;&middot;&middot;A distances of a hydrogen bond depend on the D&middot;&middot;&middot;A distance, which X-ray diffraction measures well, so one fixed neutron-normalised distance is wrong for such an H. The paper gives both distances as polynomials of D&middot;&middot;&middot;A for six pairs (O&ndash;H&middot;&middot;&middot;O, N&ndash;H&middot;&middot;&middot;O, O&ndash;H&middot;&middot;&middot;N, N&ndash;H&middot;&middot;&middot;N, O&ndash;H&middot;&middot;&middot;Cl and N&ndash;H&middot;&middot;&middot;Cl; its Table 3), and these are what is used. The acceptor is an O, N or Cl atom (symmetry images included) at least 2.3&nbsp;&Aring; from the donor and closer than the sum of the van der Waals radii, within 2.9&nbsp;&Aring; of the H, with a D&ndash;H&middot;&middot;&middot;A angle of at least 100&deg;; if there are several, the one nearest the H counts. The polynomials are fits to neutron data and give nonsense outside it, so they are used only where they give a sensible D&ndash;H (0.9 to 1.3&nbsp;&Aring;) and H&middot;&middot;&middot;A (1.0 to 2.5&nbsp;&Aring;) and the triangle D, H, A closes, and for O&ndash;H&middot;&middot;&middot;O and N&ndash;H&middot;&middot;&middot;O only up to D&middot;&middot;&middot;A = 2.80&nbsp;&Aring;, the range plotted in the paper. Any other O&ndash;H or N&ndash;H keeps the fixed distance, and the status line says how many did. <b>place the H</b> chooses where the H goes: <b>along D&ndash;H</b> (the default) keeps its present D&ndash;H direction and changes only the D&ndash;H distance; <b>at D&ndash;H and H&middot;&middot;&middot;A</b> also puts it at the H&middot;&middot;&middot;A distance, in the plane of D, A and its present position, which changes the D&ndash;H&middot;&middot;&middot;A angle. The paper gives the distances only, so the placement is this program&rsquo;s own choice, and it warns that angles worked out from the three distances are unreliable: check the result. The tick box and the choice are remembered between sessions, and the macro command then reads <span class='mono'>NORMALISE_H HB</span> or <span class='mono'>NORMALISE_H HB_PLANE</span>.</p>" +
       "<h3>Viewing along a vector or a plane</h3>" +
-      "<p>Select exactly two atoms and \"View along vector\" (Display &gt; Direction) becomes available, orienting the camera to look straight along the line through them. Select exactly three and \"View perpendicular to plane\" becomes available instead, orienting the camera face-on to the plane they define. Both only ever rotate the view -- they never move the zoom level or what the camera is centred on -- and each is disabled again the moment the selection count isn't exactly right for it.</p>" +
+      "<p>Select exactly two atoms and \"View along vector\" (Display &gt; Direction) becomes available, orienting the camera to look straight along the line through them. Select three or more and \"View perpendicular to plane\" becomes available instead, orienting the camera face-on to the plane they define (the least-squares plane when there are more than three atoms). Both only ever rotate the view -- they never move the zoom level or what the camera is centred on -- and each is disabled again the moment the selection count isn't right for it.</p>" +
       "<h3>Planes (Selection &amp; geometry)</h3>" +
       "<p><b>Selection &amp; geometry &gt; Planes</b> reads out numbers (for planes clicked on the model and kept in the list, see Measure above) against the L.S. planes made in Style (select three or more atoms, <b>New plane</b>). Choose a <b>Plane</b>: the readout lists the distance of every atom that is selected at the moment from it, signed (+ on the side the plane's normal points to; which side that is is arbitrary but the same for all atoms; * marks a symmetry copy), with the mean and largest absolute distance when more than one atom is selected. Choose a <b>Second plane</b> to get the <b>dihedral angle</b> between the planes (0 to 90&deg;, 0 for parallel), the distance between the two centroids, each centroid's perpendicular distance from the other plane, and the <b>slippage</b> (the lateral shift of one centroid from the normal of the other plane, as for two stacked rings). A plane is a snapshot made when it was created, so the numbers do not follow atoms that are moved later. <b>Copy</b> puts the readout on the clipboard.</p>" +
       "<h3>L.S. planes (Style)</h3>" +
@@ -27544,7 +27644,7 @@ body.nohelp .helpbtn,body.nohelp #helpPanel{display:none !important}
       "<h3>Clipping planes (Display)</h3>" +
       "<p>A clipping plane cuts away everything on one side of a plane so that the inside of a structure, a void or a channel can be seen. The tick box beside a plane in the list turns it on; the <b>cut</b> slider moves it from the near edge of everything loaded (0, nothing clipped) to the far edge (100, everything clipped), so its range scales itself to the structure. <b>Invert</b> clips the far side instead of the near side. <b>Apply to</b> chooses what is cut (host, guest, voids, channels, molecular surface, unit cell; atom labels always follow the plane). A surface that is not cut (Molecular surface unticked) still hides whatever it encloses, so tick Molecular surface, or hide the surface, to see inside it. The plane is either <b>perpendicular to the view</b> (it turns with the model as you rotate) or <b>perpendicular to (hkl)</b>, fixed in the crystal, with the indices read as a plane normal or as a direction [hkl] (the same two conventions as View along).</p>" +
       "<p><b>Solid cut faces</b> (off by default, in addition to the usual look; a remembered preference, with its own colour swatch, grey by default) closes the cut faces of clipped objects with a flat colour, instead of leaving hollow shells with the bonds visible through the walls. The colour appears only where an object is actually cut, never across the whole plane. The tick boxes below it choose which kinds of object get a solid face: <b>Atoms and bonds</b>, <b>Voids</b>, <b>Channels</b> and <b>Molecular surface</b>; a kind only gets one if the plane also clips it (the <i>Apply to</i> boxes), and atoms and bonds follow the Host and Guest boxes. Atoms and bonds that overlap fill as one. For atoms and bonds the colour is laid down where the line of sight passes from the clipped-away region into a solid; for voids, channels and the molecular surface the face is the plane's actual section through the surface, so it does not depend on the viewing direction, a channel's face stops at the unit cell face, and a void's face is its whole cross-section. The face of a void, channel or molecular surface is drawn on both sides, so it can be seen from either side of the plane (through a translucent surface, or from the kept side of a surface that has been cut open); the face of atoms and bonds is solid, so from the kept side you see the atoms themselves, not the inside of the cut. Labels and the unit cell are never filled. The faces are included in exported images and videos. With Invert on the cut faces lie on the far side of the objects and are seen by turning the model round. A very small solid disc can appear where the plane just grazes an atom, most noticeably a white hydrogen on a white background; it is that atom's cut face (switch the option off to see the hollow shell it closes).</p>" +
-      "<p><b>Several planes.</b> The <b>Clipping Planes</b> submenu holds a list of up to six planes. Each row has a tick box that switches that plane on or off, its name and a small chip showing the colour of its solid faces; click a row to select it. <b>Add plane</b> makes a new plane that starts with the selected plane's settings (so a parallel slab is one click and one position change), and <b>Remove plane</b> deletes the selected one. The controls below the list &mdash; <b>name</b> (type to rename), cut slider, position and step, invert, solid faces and their colour, Apply to, orientation &mdash; always belong to the selected plane, and every plane keeps its own set. Where several planes are enabled an object is cut away if any plane removes it, so planes together can cut out a slab, a wedge or a corner; each plane has its own solid colour, and a solid face never shows where another plane has already removed the object. The list, names and settings are remembered between sessions (which planes are switched on is not).</p>" +
+      "<p><b>Several planes.</b> The <b>Clipping Planes</b> submenu holds a list of up to six planes. Each row has a tick box that switches that plane on or off, its name and a small chip showing the colour of its solid faces; click a row to select it. <b>Add plane</b> makes a new plane that starts with the selected plane's settings (so a parallel slab is one click and one position change), and <b>&times;</b> at the right of a row removes that plane (the last one stays); the colour swatch before it is the colour of the plane&rsquo;s solid faces. The controls below the list &mdash; <b>name</b> (type to rename), cut slider, position and step, invert, Apply to, solid faces and their colour, orientation &mdash; always belong to the selected plane, and every plane keeps its own set. Where several planes are enabled an object is cut away if any plane removes it, so planes together can cut out a slab, a wedge or a corner; each plane has its own solid colour, and a solid face never shows where another plane has already removed the object. The list, names and settings are remembered between sessions (which planes are switched on is not).</p>" +
       "<p><b>Fine positioning.</b> One step of the slider is 1% of the structure's width, a few tenths of an &Aring;ngstr&ouml;m. Below it, <b>position</b> shows the plane's distance from the centre of the view along its normal (negative = nearer the viewer) and can be typed in or stepped with its arrows, by the increment chosen in <b>step</b> (1, 0.1, 0.01 or 0.001 &Aring;). After clicking the slider, its focus stays on it and the <b>cursor keys</b> move the plane by the chosen step (default 0.1 &Aring;), <b>Shift</b> with a cursor key by ten times as far. The slider and the box always agree, and the slider itself moves smoothly rather than in whole percent.</p>" +
       "<h3>Walk mode</h3>" +
       "<p>Display &gt; Walk mode is a separate, free-fly first-person view for exploring the inside of a void or channel -- a completely different way of looking at the structure from the usual orbit view (Orthographic/Pseudo-orthographic/Depth scaling, Visual Effects &gt; Scene), rather than a variation on it. Turning it on drops the camera into the scene at exactly wherever the orbit view was last looking, facing the same direction; turning it off (the same button, closing the Walk mode submenu, or collapsing the whole Display section) returns instantly to that orbit view exactly as it was left -- nothing about the ordinary view is disturbed by walking around in here.</p>" +
