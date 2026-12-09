@@ -93,6 +93,9 @@ header .spacer{flex:1;}
 .ds-name:focus{background:#fff;box-shadow:0 0 0 1px var(--accent);}
 .ds-meta{font-family:var(--mono);font-size:8.5px;color:var(--ink-faint);padding-left:2px;
    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.ds-ys{display:flex;align-items:center;gap:4px;padding-left:2px;}
+.ds-ys input[type=range]{flex:1;min-width:0;height:10px;margin:0;}
+.ds-ys span{font-family:var(--mono);font-size:8.5px;color:var(--ink-faint);width:28px;text-align:right;}
 .ds-y{width:52px;flex:none;border:1px solid var(--border);border-radius:3px;background:var(--bg);
    font-family:var(--mono);font-size:10px;color:var(--ink);outline:none;padding:2px 3px;text-align:right;}
 .ds-y:focus{border-color:var(--accent);}
@@ -262,13 +265,14 @@ input[type=checkbox]{accent-color:var(--accent);width:13px;height:13px;cursor:po
     <h3>Quick start</h3>
     <ul>
       <li>Drop PXRD files in any supported format (see Supported formats below), a <code>.zip</code> archive, or a saved series <code>.csv</code> anywhere on the page. The stimulus value is auto-extracted from each filename (last numeric segment) or from XRDML metadata.</li>
-      <li>Drag rows by the grip (&#x28FF;) to reorder freely -- essential for cooling/heating cycles. <strong>Auto-sort</strong> restores ascending-value order.</li>
+      <li>Drag rows by the grip (&#x28FF;) only (the rest of the card, including its slider, does not drag) to reorder freely -- essential for cooling/heating cycles. <strong>Auto-sort</strong> restores ascending-value order.</li>
       <li>Switch between <strong>Stacked</strong> and <strong>Intensity map</strong> at top right; adjust settings on the right; export as <strong>SVG</strong> (vector), <strong>PNG</strong>, or copy to clipboard.</li>
     </ul>
 
     <h3>Stacked plot</h3>
     <ul>
       <li><strong>Line</strong> mode draws each pattern in its own band; <strong>Waterfall</strong> mode overlaps filled traces with a single shared intensity axis -- the classic VT presentation.</li>
+      <li>Each pattern card has an <strong>intensity-range slider</strong> (10&ndash;100%, default 100%). It sets the top of that pattern's band to that percentage of its highest peak, so lower values magnify the weaker peaks and the tallest ones are truncated flat at the band top. Double-click the slider to reset it to 100%. It affects the stacked plot (Line and Waterfall) only, not the intensity map, and is not saved in settings files.</li>
       <li>Per-pattern colour (swatch on each card) with the Custom scheme, or a scientific colour ramp (Viridis, Plasma, Inferno, Cividis, Cool, Warm).</li>
       <li>Legends are drawn on the canvas and draggable within each band; the snap selector aligns them by left, centre, or right edge.</li>
     </ul>
@@ -862,29 +866,37 @@ function renderDsList(){
   list.innerHTML='';
   patterns.forEach((p,i)=>{
     const card=document.createElement('div');
-    card.className='ds-card';card.draggable=true;card.dataset.i=i;
+    card.className='ds-card';card.draggable=false;card.dataset.i=i;
     const yVal=(p.y!=null&&isFinite(p.y))?p.y:'';
     const range=`${p.twoTheta[0].toFixed(1)}-${p.twoTheta[p.twoTheta.length-1].toFixed(1)}\u00B0 \u00B7 ${p.nPts} pts`;
     card.innerHTML=
       `<span class="ds-grip" title="Drag to reorder">&#x28FF;</span>`+
       `<input type="color" value="${p.colour||'#4A6FA5'}" title="Pattern colour">`+
       `<div class="ds-main"><input type="text" class="ds-name" value="${escAttr(p.legend||'')}" title="Legend label">`+
-      `<span class="ds-meta" title="${escAttr(p.filename)}">${escAttr(p.filename)} \u00B7 ${range}</span></div>`+
+      `<span class="ds-meta" title="${escAttr(p.filename)}">${escAttr(p.filename)} \u00B7 ${range}</span>`+
+      `<div class="ds-ys" title="Stacked plot: top of the band as % of this pattern's highest peak (lower = taller peaks, tallest truncated)"><input type="range" min="10" max="100" step="1" value="${p.yScale||100}"><span>${p.yScale||100}%</span></div></div>`+
       `<input type="number" class="ds-y${yVal===''?' missing':''}" value="${yVal}" placeholder="Y" title="Stimulus value" step="any">`+
       `<button class="ds-ico" title="Remove">\u2715</button>`;
     const[grip,colorIn,mainDiv,yIn,rmBtn]=card.children;
     const nameIn=mainDiv.querySelector('.ds-name');
+    const ysIn=mainDiv.querySelector('.ds-ys input'),ysLbl=mainDiv.querySelector('.ds-ys span');
+    ysIn.addEventListener('input',()=>{p.yScale=+ysIn.value;ysLbl.textContent=p.yScale+'%';scheduleRenderFast();});
+    ysIn.addEventListener('change',()=>scheduleRender());
+    ysIn.addEventListener('dblclick',()=>{ysIn.value=100;ysIn.dispatchEvent(new Event('input'));});
     colorIn.addEventListener('input',()=>{p.colour=colorIn.value;scheduleRender();});
     nameIn.addEventListener('input',()=>{p.legend=nameIn.value;scheduleRender();});
     yIn.addEventListener('input',()=>{const v=parseFloat(yIn.value);p.y=isFinite(v)?v:null;
       yIn.classList.toggle('missing',!isFinite(v));scheduleRender();});
     rmBtn.addEventListener('click',()=>{delete legendPositions[p.filename];patterns.splice(i,1);
       renderDsList();scheduleRender();if(!patterns.length)clearCanvas();});
-    // drag reorder
+    // drag reorder: only via the grip (card is draggable only while the grip is pressed)
+    grip.addEventListener('mousedown',()=>{card.draggable=true;});
+    const gripOff=()=>{card.draggable=false;};
+    grip.addEventListener('mouseup',gripOff);
     card.addEventListener('dragstart',e=>{if(e.target!==card&&!e.target.classList.contains('ds-grip')){}
       dragSrcIdx=i;card.classList.add('dragging');e.dataTransfer.effectAllowed='move';
       try{e.dataTransfer.setData('text/plain',String(i));}catch(_){}});
-    card.addEventListener('dragend',()=>{list.querySelectorAll('.ds-card').forEach(c=>c.classList.remove('dragging','drag-over'));dragSrcIdx=null;});
+    card.addEventListener('dragend',()=>{gripOff();list.querySelectorAll('.ds-card').forEach(c=>c.classList.remove('dragging','drag-over'));dragSrcIdx=null;});
     card.addEventListener('dragover',e=>{if(dragSrcIdx===null)return;e.preventDefault();e.dataTransfer.dropEffect='move';
       list.querySelectorAll('.ds-card').forEach(c=>c.classList.remove('drag-over'));if(i!==dragSrcIdx)card.classList.add('drag-over');});
     card.addEventListener('dragleave',()=>card.classList.remove('drag-over'));
@@ -1304,9 +1316,12 @@ function drawStack(be,W,H,forScreen,skipLegends){
   be.rect(0,0,W,H,'#FFFFFF');
 
   // resample + per-pattern normalise
-  const lines=order.map(p=>{const arr=resample(p.twoTheta,p.intensity,ttMin,ttMax,Math.max(400,Math.min(plotW*2,4000)));
-    let lo=Infinity,hi=-Infinity;for(let i=0;i<arr.length;i++){if(arr[i]<lo)lo=arr[i];if(arr[i]>hi)hi=arr[i];}
-    return{p,arr,lo,hi,range:(hi-lo)||1};});
+  const lines=order.map(p=>{const nR=Math.max(400,Math.min(plotW*2,4000));const key=ttMin+'|'+ttMax+'|'+nR;
+    let c=p._rs;if(!c||c.key!==key||c.ti!==p.twoTheta||c.iy!==p.intensity){const arr=resample(p.twoTheta,p.intensity,ttMin,ttMax,nR);
+      let lo=Infinity,hi=-Infinity;for(let i=0;i<arr.length;i++){if(arr[i]<lo)lo=arr[i];if(arr[i]>hi)hi=arr[i];}
+      c=p._rs={key,ti:p.twoTheta,iy:p.intensity,arr,lo,hi};}
+    const{arr,lo,hi}=c;
+    return{p,arr,lo,hi,range:((hi-lo)||1)*Math.min(100,Math.max(10,p.yScale||100))/100};});
 
   const strokeFor=(p,idx)=>{
     if(scheme==='black')return '#000';
@@ -1328,7 +1343,7 @@ function drawStack(be,W,H,forScreen,skipLegends){
       const col=strokeFor(L.p,idx);
       const pts=[];
       for(let i=0;i<L.arr.length;i++){const x=M.left+(i/(L.arr.length-1))*plotW;
-        const norm=(L.arr[i]-L.lo)/L.range;pts.push(x,baseY-norm*traceH);}
+        const norm=Math.min(1,(L.arr[i]-L.lo)/L.range);pts.push(x,baseY-norm*traceH);}
       if(wfFill>0){const fp=pts.slice();fp.push(M.left+plotW,baseY,M.left,baseY);
         be.fillPoly(fp,hexAlpha('#FFFFFF',1));            // opaque white knockout first
         be.fillPoly(fp,hexAlpha(col,wfFill*0.28));}
@@ -1339,7 +1354,7 @@ function drawStack(be,W,H,forScreen,skipLegends){
       const bandTop=M.top+idx*bandH,drawTop=bandTop+4,drawBottom=bandTop+bandH-4,usableH=drawBottom-drawTop;
       const col=strokeFor(L.p,idx);const pts=[];
       for(let i=0;i<L.arr.length;i++){const x=M.left+(i/(L.arr.length-1))*plotW;
-        const norm=(L.arr[i]-L.lo)/L.range;pts.push(x,drawBottom-norm*usableH);}
+        const norm=Math.min(1,(L.arr[i]-L.lo)/L.range);pts.push(x,drawBottom-norm*usableH);}
       be.poly(pts,col,lineWt);
     });
   }
@@ -1605,11 +1620,14 @@ function figureSize(){
   }
 }
 let rafPending=false,renderTimer=null;
+let fastRender=false;
+function scheduleRenderFast(){fastRender=true;clearTimeout(renderTimer);if(rafPending)return;rafPending=true;requestAnimationFrame(()=>{rafPending=false;doRender();});}
 function scheduleRender(){clearTimeout(renderTimer);renderTimer=setTimeout(()=>{if(rafPending)return;rafPending=true;requestAnimationFrame(()=>{rafPending=false;doRender();});},60);}
 function clearCanvas(){ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,canvas.width,canvas.height);canvas.width=0;canvas.height=0;plotMeta=null;baseImage=null;}
 function doRender(){
   if(!patterns.length){clearCanvas();$('emptyState').style.display='flex';updateButtons();return;}
   $('emptyState').style.display='none';
+  const wasFast=fastRender;fastRender=false;
   if(mode==='map'){
     if(patterns.length<2){clearCanvas();setStatus('Intensity map needs \u22652 patterns.','err');return;}
     if(val('cYMode')==='stimulus'){const bad=patterns.filter(p=>p.y==null||!isFinite(p.y));
@@ -1620,7 +1638,7 @@ function doRender(){
   let scale=Math.min(1,availW/W,mode==='map'?availH/H:1);if(!isFinite(scale)||scale<=0)scale=1;
   const dpr=(window.devicePixelRatio||1);
   canvas.style.width=Math.round(W*scale)+'px';canvas.style.height=Math.round(H*scale)+'px';
-  canvas.width=Math.round(W*scale*dpr);canvas.height=Math.round(H*scale*dpr);
+  {const cw=Math.round(W*scale*dpr),ch=Math.round(H*scale*dpr);if(canvas.width!==cw)canvas.width=cw;if(canvas.height!==ch)canvas.height=ch;}
   ctx.setTransform(scale*dpr,0,0,scale*dpr,0,0);
   try{
     if(mode==='stack'){
@@ -1629,7 +1647,7 @@ function doRender(){
       drawStack(canvasBackend(ctx),W,H,true,true);
       if(plotMeta){plotMeta.cssScale=scale;plotMeta.W=W;plotMeta.H=H;}
       baseImage=null;
-      try{baseImage=ctx.getImageData(0,0,canvas.width,canvas.height);}catch(_){}
+      if(!wasFast)try{baseImage=ctx.getImageData(0,0,canvas.width,canvas.height);}catch(_){}
       if(plotMeta&&val('cStkLegends'))legendBounds=drawStackLegends(canvasBackend(ctx),plotMeta.geom);
       else legendBounds=[];
     }else{
