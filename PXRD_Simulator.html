@@ -613,6 +613,7 @@ input[type=checkbox]{accent-color:var(--accent);width:13px;height:13px;}
       <li>Drop one or more <strong>CIF</strong>, <strong>SHELX (.res/.ins)</strong>, <strong>experimental PXRD files</strong> (.xy, .xye, .xrdml, .raw, .brml, .uxd, .ras, .rasx, .asc, .rd, .udf, .gsa, .fxye, .zip ...) anywhere on the page. Each structure file becomes a simulated pattern with its own colour.</li>
       <li>Optionally drop an <strong>experimental file</strong> to overlay it (normalised to 100). Formats are detected from the file content: text columns (<code>.xy .xye .dat .txt .csv</code>, 2&theta; &amp; intensity; headers, comment lines and a single-number wavelength line are skipped), Malvern Panalytical <code>.xrdml</code>, Bruker <code>.raw</code> (RAW4.00, RAW1.01, RAW2, v1), <code>.brml</code> and <code>.uxd</code>, Rigaku <code>.ras .rasx .asc</code>, Philips <code>.rd .udf</code>, GSAS <code>.gsa .gss .fxye</code>, and <code>.zip</code> archives of these. Files with several scans/ranges add one pattern per scan. Not readable: Rigaku/Shimadzu/STOE binary <code>.raw</code>, and intensity-only files with no angle axis -- export those as .xy or .xrdml. Only <code>.xy/.xye/.xrdml</code> and Bruker RAW4.00 have been tested on real instrument files; the other formats follow published format descriptions.</li>
       <li>Each pattern card has an <strong>intensity-range slider</strong> (10&ndash;100%, default 100%): the top of that pattern's band becomes that percentage of its highest peak, so lower values magnify weaker peaks and the tallest ones are truncated flat at the band top. Double-click the slider to reset. It works with every scale and with Scale to visible peaks, and is not saved in settings files. Rows reorder by dragging the grip (&#x28FF;) only.</li>
+      <li>A <strong>.zip</strong> may mix structure files (CIF, SHELX res/ins) and diffraction files: structures are simulated and the diffraction files plotted as experimental patterns, each as its own card.</li>
       <li>Click a pattern card on the left to select it -- <strong>Save .xy of selected</strong> (under Output) exports that one pattern's data.</li>
       <li>Adjust, then export as <strong>PNG</strong> or <strong>.xy</strong> data.</li>
     </ul>
@@ -1745,39 +1746,58 @@ function addExpDataset(xy,name){
   return ds;
 }
 function looksLikeCIF(text){return /_cell_length_a/i.test(text)&&/loop_/i.test(text);}
+async function processBuffer(fname,buf,inZip){
+  const base=fname.replace(/\.[^.]+$/,'');
+  const u8=new Uint8Array(buf);
+  if(!inZip&&u8.length>3&&u8[0]===0x50&&u8[1]===0x4B&&u8[2]===3&&u8[3]===4){
+    // zip holding structure files (cif/res/ins): handle each entry on its own (diffraction-only zips, BRML, RASX go to the shared reader whole)
+    const entries=await PXRD.unzip(buf);
+    if(entries.some(e=>/\.(cif|res|ins)$/i.test(e.name))){
+      const bnOf=n=>n.replace(/^.*[\/]/,'');
+      const warns=[];
+      for(const e of entries.sort((x,y)=>x.name.localeCompare(y.name,undefined,{numeric:true,sensitivity:'base'}))){
+        const bn=bnOf(e.name);
+        if(/^\./.test(bn)||e.name.includes('__MACOSX/')||/\.(png|jpe?g|gif|pdf|docx?|xlsx?|json|html?)$/i.test(bn))continue;
+        try{await processBuffer(bn,await e.getBuf(),true);}
+        catch(err){warns.push(bn+': '+err.message);}
+      }
+      if(warns.length)showError(warns.join(' | '));
+      return;
+    }
+  }
+  let binary=false;const u=new Uint8Array(buf,0,Math.min(buf.byteLength,2048));
+  for(let i=0;i<u.length;i++)if(u[i]===0){binary=true;break;}
+  if(!binary){
+    const text=new TextDecoder().decode(buf);
+    if(/\.cif$/i.test(fname)||looksLikeCIF(text)){
+      const parsed=parseCIF(text);
+      if(!parsed.atoms.length)throw new Error('No atom coordinates found in '+fname);
+      if(isNaN(parsed.cell.a))throw new Error('Could not read unit cell in '+fname);
+      sourceName=base;
+      addSimDataset(parsed,base,'CIF');
+      return;
+    }
+    if(/\.(res|ins)$/i.test(fname)||looksLikeSHELX(text)){
+      const parsed=parseSHELX(text);
+      if(!parsed.atoms.length)throw new Error('No atom coordinates found in '+fname);
+      if(isNaN(parsed.cell.a))throw new Error('Could not read unit cell in '+fname);
+      sourceName=base;
+      addSimDataset(parsed,base,'SHX');
+      return;
+    }
+  }
+  const res=await PXRD.load(fname,buf);
+  for(const s of res.scans)addExpDataset(normExp(s),s.name.replace(/\.[^.]+$/,''));
+  if(res.warnings.length)showError(res.warnings.join(' | '));
+}
 function handleFiles(files){
   clearError();
   for(const f of files){
     const r=new FileReader();
     r.onerror=()=>showError('Could not read '+f.name);
     r.onload=async e=>{
-      const buf=e.target.result,base=f.name.replace(/\.[^.]+$/,'');
-      try{
-        let binary=false;const u=new Uint8Array(buf,0,Math.min(buf.byteLength,2048));
-        for(let i=0;i<u.length;i++)if(u[i]===0){binary=true;break;}
-        if(!binary){
-          const text=new TextDecoder().decode(buf);
-          if(/\.cif$/i.test(f.name)||looksLikeCIF(text)){
-            const parsed=parseCIF(text);
-            if(!parsed.atoms.length)throw new Error('No atom coordinates found in '+f.name);
-            if(isNaN(parsed.cell.a))throw new Error('Could not read unit cell in '+f.name);
-            sourceName=base;
-            addSimDataset(parsed,base,'CIF');
-            return;
-          }
-          if(/\.(res|ins)$/i.test(f.name)||looksLikeSHELX(text)){
-            const parsed=parseSHELX(text);
-            if(!parsed.atoms.length)throw new Error('No atom coordinates found in '+f.name);
-            if(isNaN(parsed.cell.a))throw new Error('Could not read unit cell in '+f.name);
-            sourceName=base;
-            addSimDataset(parsed,base,'SHX');
-            return;
-          }
-        }
-        const res=await PXRD.load(f.name,buf);
-        for(const s of res.scans)addExpDataset(normExp(s),s.name.replace(/\.[^.]+$/,''));
-        if(res.warnings.length)showError(res.warnings.join(' | '));
-      }catch(err){showError('Parse error ('+f.name+'): '+err.message);$('statusEl').textContent='Error';}
+      try{await processBuffer(f.name,e.target.result,false);}
+      catch(err){showError('Parse error ('+f.name+'): '+err.message);$('statusEl').textContent='Error';}
     };
     r.readAsArrayBuffer(f);
   }
