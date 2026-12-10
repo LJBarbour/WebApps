@@ -385,6 +385,16 @@ input[type=checkbox]{accent-color:var(--accent);width:13px;height:13px;}
     <div class="cp-header" onclick="toggleGrp('grp-lines')">Data Appearance<span class="cp-chevron">&#x203A;</span></div>
     <div class="cp-body">
       <div class="cp-row">
+        <span class="cp-label">Colour scheme</span>
+        <select class="cp-sel" id="colourScheme">
+          <option value="custom" selected>Per pattern (swatches)</option>
+          <option value="black">All black</option>
+          <option value="viridis">Viridis</option><option value="plasma">Plasma</option>
+          <option value="inferno">Inferno</option><option value="cividis">Cividis</option>
+          <option value="cool">Cool</option><option value="warm">Warm</option>
+        </select>
+      </div>
+      <div class="cp-row">
         <span class="cp-label">Line weight</span>
         <input type="range" id="lineWeight" min="0.5" max="4" value="1.5" step="0.5">
         <span class="cp-val" id="lineWeightVal">1.5</span>
@@ -612,6 +622,7 @@ input[type=checkbox]{accent-color:var(--accent);width:13px;height:13px;}
     <ul>
       <li>Drop one or more <strong>CIF</strong>, <strong>SHELX (.res/.ins)</strong>, <strong>experimental PXRD files</strong> (.xy, .xye, .xrdml, .raw, .brml, .uxd, .ras, .rasx, .asc, .rd, .udf, .gsa, .fxye, .zip ...) anywhere on the page. Each structure file becomes a simulated pattern with its own colour.</li>
       <li>Optionally drop an <strong>experimental file</strong> to overlay it (normalised to 100). Formats are detected from the file content: text columns (<code>.xy .xye .dat .txt .csv</code>, 2&theta; &amp; intensity; headers, comment lines and a single-number wavelength line are skipped), Malvern Panalytical <code>.xrdml</code>, Bruker <code>.raw</code> (RAW4.00, RAW1.01, RAW2, v1), <code>.brml</code> and <code>.uxd</code>, Rigaku <code>.ras .rasx .asc</code>, Philips <code>.rd .udf</code>, GSAS <code>.gsa .gss .fxye</code>, and <code>.zip</code> archives of these. Files with several scans/ranges add one pattern per scan. Not readable: Rigaku/Shimadzu/STOE binary <code>.raw</code>, and intensity-only files with no angle axis -- export those as .xy or .xrdml. Only <code>.xy/.xye/.xrdml</code> and Bruker RAW4.00 have been tested on real instrument files; the other formats follow published format descriptions.</li>
+      <li><strong>Colour scheme</strong> (Data Appearance) sets every pattern black, to a colour ramp (Viridis, Plasma, Inferno, Cividis, Cool, Warm) spread along the list order, or to the swatch colour on each card (<em>Per pattern</em>, the default). It applies to lines, fills, markers, stems, hkl labels and legends and is saved in settings files.</li>
       <li>Each pattern card has an <strong>intensity-range slider</strong> (10&ndash;100%, default 100%): the top of that pattern's band becomes that percentage of its highest peak (its smallest value stays at the band bottom), so lower values magnify weaker peaks and the tallest ones are truncated flat at the band top. Double-click the slider to reset. It works with every scale and with Scale to visible peaks, and is not saved in settings files. Rows reorder by dragging the grip (&#x28FF;) only.</li>
       <li>A <strong>.zip</strong> may mix structure files (CIF, SHELX res/ins) and diffraction files: structures are simulated and the diffraction files plotted as experimental patterns, each as its own card.</li>
       <li>Click a pattern card on the left to select it -- <strong>Save .xy of selected</strong> (under Output) exports that one pattern's data.</li>
@@ -1158,6 +1169,23 @@ function fmtFixed(v,dec){
   if(Math.abs(v)>=100000)return v.toExponential(1);
   return v.toFixed(dec);
 }
+const COLOR_STOPS={
+  viridis:['#440154','#3b528b','#21918c','#5ec962','#fde725'],
+  plasma:['#0d0887','#7e03a8','#cb4778','#f89540','#f0f921'],
+  inferno:['#000004','#420a68','#932667','#dd513a','#fcffa4'],
+  cividis:['#00224e','#35456c','#666970','#97923f','#f9e721'],
+  cool:['#0066cc','#3399ff','#66ccff','#99ffff','#ccffee'],
+  warm:['#660000','#cc3300','#ff6600','#ffcc00','#ffff66'],
+};
+function rampHex(scheme,t){
+  const st=COLOR_STOPS[scheme]||COLOR_STOPS.viridis;
+  const rgb=h=>[1,3,5].map(k=>parseInt(h.slice(k,k+2),16));
+  t=Math.max(0,Math.min(1,t));const x=t*(st.length-1),i=Math.min(st.length-2,Math.floor(x)),f=x-i;
+  const a=rgb(st[i]),b=rgb(st[i+1]);
+  return'#'+a.map((v,k)=>Math.round(v+f*(b[k]-v)).toString(16).padStart(2,'0')).join('');
+}
+let curColMap=null; // dataset id -> colour actually drawn (set by drawFigure from the colour scheme)
+function dsCol(d){return(curColMap&&curColMap.get(d.id))||d.color;}
 function hexAlpha(hex,a){
   const r=parseInt(hex.slice(1,3),16),g=parseInt(hex.slice(3,5),16),b=parseInt(hex.slice(5,7),16);
   return`rgba(${r},${g},${b},${a})`;
@@ -1217,6 +1245,7 @@ function getSettings(){
     expPoints:$('expPoints').checked, showDiff:$('showDiff').checked,
     scaleVisible:$('scaleVisible').checked, reverseOrder:$('reverseOrder').checked,
     legendOn:$('legendOn').checked,
+    colourScheme:($('colourScheme')?$('colourScheme').value:'custom'),
     legendAlign:($('legendAlign')?$('legendAlign').value:'left'),
     showTicksRow:$('showTicksRow').checked,
     hklOn:$('hklOn').checked, hklN:parseInt($('hklN').value), hklVert:$('hklVert').checked,
@@ -1953,6 +1982,8 @@ function drawFigure(be,cw,ch,forScreen,skipLegends){
   const yT=yTransform(S.yScale);
   const sims=vis.filter(d=>d.type==='sim');
   const exps=vis.filter(d=>d.type==='exp');
+  curColMap=new Map();
+  vis.forEach((d,i)=>{curColMap.set(d.id,S.colourScheme==='black'?'#000000':S.colourScheme==='custom'?d.color:(vis.length>1?rampHex(S.colourScheme,i/(vis.length-1)):'#000000'));});
   const diffActive=S.showDiff&&sims.length===1&&exps.length===1&&S.yScale==='lin';
   const numericY=S.yScale==='lin'&&S.stackOffset===0;
 
@@ -1982,12 +2013,16 @@ function drawFigure(be,cw,ch,forScreen,skipLegends){
     }
     viewMult.set(d.id,mult);
     // slider anchor: the pattern's smallest value (over the same extent used for its max) stays at the band bottom
-    let lo=Infinity;
+    const vals=[];
     if(d.type==='sim'){
       const i0=S.scaleVisible?Math.max(0,Math.floor((vt[0]-grid.x0)/grid.step)):0,i1=S.scaleVisible?Math.min(grid.n-1,Math.ceil((vt[1]-grid.x0)/grid.step)):grid.n-1;
-      for(let i=i0;i<=i1;i++)if(d.y[i]<lo)lo=d.y[i];
-    }else{for(let i=0;i<d.ex.length;i++)if((!S.scaleVisible||inView(d.ex[i]))&&d.ey[i]<lo)lo=d.ey[i];}
-    viewLo.set(d.id,isFinite(lo)?lo*mult:0);
+      for(let i=i0;i<=i1;i++)vals.push(d.y[i]);
+    }else{for(let i=0;i<d.ex.length;i++)if(!S.scaleVisible||inView(d.ex[i]))vals.push(d.ey[i]);}
+    let lo=0;
+    if(vals.length){
+      lo=Infinity;for(const v of vals)if(v<lo)lo=v;
+    }
+    viewLo.set(d.id,lo*mult);
     viewK.set(d.id,100/Math.min(100,Math.max(10,d.yPct||100)));
   }
   const adj=(d,u)=>{const l=viewLo.get(d.id);return Math.min(100,l+(u-l)*viewK.get(d.id));};
@@ -2049,7 +2084,7 @@ function drawFigure(be,cw,ch,forScreen,skipLegends){
 
   // stems
   if(S.showStems)for(const d of sims){
-    const off=offs.get(d.id),col=hexAlpha(d.color,0.28),mult=viewMult.get(d.id);
+    const off=offs.get(d.id),col=hexAlpha(dsCol(d),0.28),mult=viewMult.get(d.id);
     for(const r of d.refs){const t=r.tth+zero;if(t<vt[0]||t>vt[1])continue;
       const xp=X(t),y0=Y(off),y1=Y(off+yT(adj(d,r.Irel*mult))*0.22);
       be.line(xp,y0,xp,y1,col,0.9);}
@@ -2063,9 +2098,9 @@ function drawFigure(be,cw,ch,forScreen,skipLegends){
     for(let i=i0;i<=i1;i++){pts.push(X(grid.x0+i*grid.step),Y(yT(sv(d,i))+off));}
     if(S.fillOpacity>0&&pts.length){
       const fp=pts.slice();fp.push(pts[pts.length-2],Y(off),pts[0],Y(off));
-      be.fillPoly(fp,hexAlpha(d.color,S.fillOpacity));
+      be.fillPoly(fp,hexAlpha(dsCol(d),S.fillOpacity));
     }
-    be.poly(pts,d.color,S.lineWeight);
+    be.poly(pts,dsCol(d),S.lineWeight);
   }
   // experimental
   for(const d of exps){
@@ -2073,12 +2108,12 @@ function drawFigure(be,cw,ch,forScreen,skipLegends){
     if(S.expPoints){
       const r=Math.max(1.6,S.lineWeight+0.8);
       for(let i=0;i<d.ex.length;i++){const t=d.ex[i];if(!inView(t))continue;
-        be.dot(X(t),Y(yT(ev(d,i))+off),r,d.color,Math.max(0.8,S.lineWeight*0.7));}
+        be.dot(X(t),Y(yT(ev(d,i))+off),r,dsCol(d),Math.max(0.8,S.lineWeight*0.7));}
     }else{
       const pts=[];
       for(let i=0;i<d.ex.length;i++){const t=d.ex[i];if(t<vt[0]-0.3||t>vt[1]+0.3)continue;
         pts.push(X(t),Y(yT(ev(d,i))+off));}
-      be.poly(pts,d.color,S.lineWeight);
+      be.poly(pts,dsCol(d),S.lineWeight);
     }
   }
   // difference curve
@@ -2105,7 +2140,7 @@ function drawFigure(be,cw,ch,forScreen,skipLegends){
   if(mRows)for(let r=0;r<sims.length;r++){
     const d=sims[r],yRow=pt+patH+6+r*12;
     for(const rf of d.refs){const t=rf.tth+zero;if(t<vt[0]||t>vt[1])continue;
-      be.line(X(t),yRow,X(t),yRow+7,d.color,1);}
+      be.line(X(t),yRow,X(t),yRow+7,dsCol(d),1);}
   }
   // hkl labels (selected sim). Placed strongest-first; a label that would overlap an
   // already-placed one is stacked upward rather than dropped, so all top-N labels show.
@@ -2132,8 +2167,8 @@ function drawFigure(be,cw,ch,forScreen,skipLegends){
         }
         placedBoxes.push({x0:bx,x1:bx+bw,y0:by,y1:by+h});
         const yp=yBase+manualOff;
-        if(S.hklVert)be.text(lbl,xp,yp,{size:S.annotSize,font:S.annotFont,color:hexAlpha(sd.color,0.9),align:'left',baseline:'middle',rotate:-90});
-        else be.text(lbl,xp,yp,{size:S.annotSize,font:S.annotFont,color:hexAlpha(sd.color,0.9),align:'center',baseline:'alphabetic'});
+        if(S.hklVert)be.text(lbl,xp,yp,{size:S.annotSize,font:S.annotFont,color:hexAlpha(dsCol(sd),0.9),align:'left',baseline:'middle',rotate:-90});
+        else be.text(lbl,xp,yp,{size:S.annotSize,font:S.annotFont,color:hexAlpha(dsCol(sd),0.9),align:'center',baseline:'alphabetic'});
         if(forScreen)hklLabelBoxes.push({key,x:bx,y:by,w:bw,h});
       }
     }
@@ -2220,7 +2255,7 @@ function eachLegendGeometry(g){
 function drawEachLegends(be,g){
   const{S}=g;const items=eachLegendGeometry(g);const boxes=[];
   for(const it of items){
-    be.text(it.d.name,it.x,it.y+it.asz*0.5,{size:it.asz,font:S.annotFont,color:it.d.color,align:'left',baseline:'middle'});
+    be.text(it.d.name,it.x,it.y+it.asz*0.5,{size:it.asz,font:S.annotFont,color:dsCol(it.d),align:'left',baseline:'middle'});
     boxes.push({id:it.id,x:it.x,y:it.y,w:it.w,h:it.asz,band:it.band});
   }
   return boxes;
@@ -2432,7 +2467,7 @@ function copyPeaks(){
 // ===========================================================
 // 15. SETTINGS SAVE / LOAD
 // ===========================================================
-const IDS_VAL=['wlPreset','customWl','ka2Ratio','tthMin','tthMaxIn','fwhm','eta','zeroShift',
+const IDS_VAL=['colourScheme','wlPreset','customWl','ka2Ratio','tthMin','tthMaxIn','fwhm','eta','zeroShift',
   'poH','poK','poL','poR','xUnit','yScale','stackOffset','baseOffset','legendAlign','hklN','annotFont',
   'xLabel','yLabel','fontFace','tickFont','tickSize','labelSize','annotSize','lineWeight','fillOpacity',
   'axisWeight','tickLen','tickDir','xLblOff','yLblOff','xTickStep','gridColor','gridWeight','gridStyle','sizePreset','figW','figH'];
@@ -2547,7 +2582,7 @@ $('poR').addEventListener('change',()=>recalcAll(false));
 });
 $('ka2On').addEventListener('change',()=>{syncDerivedUI();rebuildPatterns();});
 // display / appearance \u2192 redraw only
-['xUnit','yScale','expPoints','showDiff','legendOn','legendAlign','showTicksRow','hklOn','hklVert',
+['colourScheme','xUnit','yScale','expPoints','showDiff','legendOn','legendAlign','showTicksRow','hklOn','hklVert',
  'showStems','xLabel','yLabel','showGridV','fontFace','tickFont','annotFont',
  'gridColor','tickDir','gridStyle','sizePreset','figW','figH','xTickStep','scaleVisible','reverseOrder'].forEach(id=>{
   const el=$(id);
