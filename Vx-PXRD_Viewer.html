@@ -264,6 +264,7 @@ input[type=checkbox]{accent-color:var(--accent);width:13px;height:13px;cursor:po
 
     <h3>Quick start</h3>
     <ul>
+      <li>Drop a <strong>folder</strong> to load every supported diffraction file and <code>.zip</code> in it and in all its subfolders (CIF/res files are ignored here; same-named files in different subfolders get the subfolder name as a prefix).</li>
       <li>Drop PXRD files in any supported format (see Supported formats below), a <code>.zip</code> archive, or a saved series <code>.csv</code> anywhere on the page. The stimulus value is auto-extracted from each filename (last numeric segment) or from XRDML metadata.</li>
       <li>Drag rows by the grip (&#x28FF;) only (the rest of the card, including its slider, does not drag) to reorder freely -- essential for cooling/heating cycles. <strong>Auto-sort</strong> restores ascending-value order.</li>
       <li>Switch between <strong>Stacked</strong> and <strong>Intensity map</strong> at top right; adjust settings on the right; export as <strong>SVG</strong> (vector), <strong>PNG</strong>, or copy to clipboard.</li>
@@ -1806,6 +1807,45 @@ async function routeFiles(files){const other=[];let series=false;
     if(/\.csv$/i.test(f.name)&&!series&&isSeriesCSV(await f.text())){series=true;importCSV(f);}
     else other.push(f);}
   if(other.length)loadFiles(other);}
+// ---- folder drop: walk a dropped folder (and subfolders) for loadable files ----
+const FOLDER_EXT=/\.(xy|xye|dat|txt|csv|xrdml|raw|brml|uxd|ras|rasx|asc|rd|udf|gsa|gsas|fxye|zip)$/i;
+async function walkEntry(entry,path,out){
+  if(entry.isFile){
+    if(/^\./.test(entry.name)||!FOLDER_EXT.test(entry.name))return;
+    const f=await new Promise((ok,no)=>entry.file(ok,no));
+    out.push({f,path:path+entry.name,dir:path});
+  }else if(entry.isDirectory){
+    if(/^(\.|__MACOSX)/.test(entry.name))return;
+    const rd=entry.createReader();let batch;
+    do{batch=await new Promise((ok,no)=>rd.readEntries(ok,no));
+      for(const e of batch)await walkEntry(e,path+entry.name+'/',out);}while(batch.length);
+  }
+}
+async function walkHandle(dir,path,out){
+  for await(const [name,h] of dir.entries()){
+    if(/^\./.test(name))continue;
+    if(h.kind==='file'){
+      if(!FOLDER_EXT.test(name))continue;
+      out.push({f:await h.getFile(),path:path+dir.name+'/'+name,dir:path+dir.name+'/'});
+    }else if(h.kind==='directory'){
+      if(/^__MACOSX/.test(name))continue;
+      await walkHandle(h,path+dir.name+'/',out);
+    }
+  }
+}
+// folder -> loadable files. Tries the File System Access handle first, then the webkit entry API.
+async function filesFromFolder(entry,handle){
+  let out=[];
+  if(handle&&handle.kind==='directory'){try{await walkHandle(handle,'',out);}catch(err){console.warn('folder (handle) read failed',err);out=[];}}
+  if(!out.length&&entry){out=[];await walkEntry(entry,'',out);}
+  return finishFolder(out);
+}
+function finishFolder(out){
+  out.sort((a,b)=>a.path.localeCompare(b.path,undefined,{numeric:true,sensitivity:'base'}));
+  const cnt=new Map();out.forEach(o=>cnt.set(o.f.name,(cnt.get(o.f.name)||0)+1));
+  // same file name in different subfolders: prefix with the subfolder so none is dropped as a duplicate
+  return out.map(o=>(cnt.get(o.f.name)>1&&o.dir)?new File([o.f],o.dir.replace(/\/$/,'').split('/').pop()+'_'+o.f.name,{type:o.f.type}):o.f);
+}
 function isFileDrag(e){return e.dataTransfer&&[...e.dataTransfer.types].includes('Files');}
 const appEl=document.querySelector('.body');
 document.addEventListener('dragover',e=>{if(dragSrcIdx!==null||!isFileDrag(e))return;e.preventDefault();e.dataTransfer.dropEffect='copy';appEl.classList.add('drag-over');});
@@ -1818,14 +1858,20 @@ document.addEventListener('drop',e=>{
   // can become invalid after the first await if requested one at a time.
   const handlePromises=items.map(it=>it.getAsFileSystemHandle?it.getAsFileSystemHandle().catch(()=>null):Promise.resolve(null));
   const fallbackFiles=items.map(it=>it.getAsFile?it.getAsFile():null);
+  const entries=items.map(it=>{try{return it.webkitGetAsEntry?it.webkitGetAsEntry():null;}catch(_){return null;}});
   Promise.all(handlePromises).then(async handles=>{
     const files=[];
     for(let i=0;i<items.length;i++){
       const handle=handles[i];
       let file=fallbackFiles[i];
+      if((entries[i]&&entries[i].isDirectory)||(handle&&handle.kind==='directory')){
+        setStatus('Reading folder...','');
+        try{files.push(...await filesFromFolder(entries[i],handle));if(handle)sourceFileHandle=handle;}catch(err){setStatus('Could not read folder: '+err.message,'err');}
+        continue;}
       if(handle){try{file=await handle.getFile();}catch(_){}}
       if(file){if(handle)sourceFileHandle=handle;files.push(file);}
     }
+    if(!files.length){setStatus('No loadable files found in the dropped folder.','err');return;}
     routeFiles(files);
   });
 });

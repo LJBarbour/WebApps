@@ -624,6 +624,7 @@ input[type=checkbox]{accent-color:var(--accent);width:13px;height:13px;}
       <li>Optionally drop an <strong>experimental file</strong> to overlay it (normalised to 100). Formats are detected from the file content: text columns (<code>.xy .xye .dat .txt .csv</code>, 2&theta; &amp; intensity; headers, comment lines and a single-number wavelength line are skipped), Malvern Panalytical <code>.xrdml</code>, Bruker <code>.raw</code> (RAW4.00, RAW1.01, RAW2, v1), <code>.brml</code> and <code>.uxd</code>, Rigaku <code>.ras .rasx .asc</code>, Philips <code>.rd .udf</code>, GSAS <code>.gsa .gss .fxye</code>, and <code>.zip</code> archives of these. Files with several scans/ranges add one pattern per scan. Not readable: Rigaku/Shimadzu/STOE binary <code>.raw</code>, and intensity-only files with no angle axis -- export those as .xy or .xrdml. Only <code>.xy/.xye/.xrdml</code> and Bruker RAW4.00 have been tested on real instrument files; the other formats follow published format descriptions.</li>
       <li><strong>Colour scheme</strong> (Data Appearance) sets every pattern black, to a colour ramp (Viridis, Plasma, Inferno, Cividis, Cool, Warm) spread along the list order, or to the swatch colour on each card (<em>Per pattern</em>, the default). It applies to lines, fills, markers, stems, hkl labels and legends and is saved in settings files.</li>
       <li>Each pattern card has an <strong>intensity-range slider</strong> (10&ndash;100%, default 100%): the top of that pattern's band becomes that percentage of its highest peak (its smallest value stays at the band bottom), so lower values magnify weaker peaks and the tallest ones are truncated flat at the band top. Double-click the slider to reset. It works with every scale and with Scale to visible peaks, and is not saved in settings files. Rows reorder by dragging the grip (&#x28FF;) only.</li>
+      <li>Drop a <strong>folder</strong> to load every supported file in it and in all its subfolders: CIF and SHELX res/ins files are simulated, diffraction files and <code>.zip</code> archives are loaded (same-named files in different subfolders get the subfolder name as a prefix).</li>
       <li>A <strong>.zip</strong> may mix structure files (CIF, SHELX res/ins) and diffraction files: structures are simulated and the diffraction files plotted as experimental patterns, each as its own card.</li>
       <li>Click a pattern card on the left to select it -- <strong>Save .xy of selected</strong> (under Output) exports that one pattern's data.</li>
       <li>Adjust, then export as <strong>PNG</strong> or <strong>.xy</strong> data.</li>
@@ -2537,14 +2538,68 @@ async function loadSettings(){
 // ===========================================================
 // 16. UI WIRING
 // ===========================================================
+// ---- folder drop: walk a dropped folder (and subfolders) for loadable files ----
+const FOLDER_EXT=/\.(xy|xye|dat|txt|csv|xrdml|raw|brml|uxd|ras|rasx|asc|rd|udf|gsa|gsas|fxye|zip|cif|res|ins)$/i;
+async function walkEntry(entry,path,out){
+  if(entry.isFile){
+    if(/^\./.test(entry.name)||!FOLDER_EXT.test(entry.name))return;
+    const f=await new Promise((ok,no)=>entry.file(ok,no));
+    out.push({f,path:path+entry.name,dir:path});
+  }else if(entry.isDirectory){
+    if(/^(\.|__MACOSX)/.test(entry.name))return;
+    const rd=entry.createReader();let batch;
+    do{batch=await new Promise((ok,no)=>rd.readEntries(ok,no));
+      for(const e of batch)await walkEntry(e,path+entry.name+'/',out);}while(batch.length);
+  }
+}
+async function walkHandle(dir,path,out){
+  for await(const [name,h] of dir.entries()){
+    if(/^\./.test(name))continue;
+    if(h.kind==='file'){
+      if(!FOLDER_EXT.test(name))continue;
+      out.push({f:await h.getFile(),path:path+dir.name+'/'+name,dir:path+dir.name+'/'});
+    }else if(h.kind==='directory'){
+      if(/^__MACOSX/.test(name))continue;
+      await walkHandle(h,path+dir.name+'/',out);
+    }
+  }
+}
+// folder -> loadable files. Tries the File System Access handle first, then the webkit entry API.
+async function filesFromFolder(entry,handle){
+  let out=[];
+  if(handle&&handle.kind==='directory'){try{await walkHandle(handle,'',out);}catch(err){console.warn('folder (handle) read failed',err);out=[];}}
+  if(!out.length&&entry){out=[];await walkEntry(entry,'',out);}
+  return finishFolder(out);
+}
+function finishFolder(out){
+  out.sort((a,b)=>a.path.localeCompare(b.path,undefined,{numeric:true,sensitivity:'base'}));
+  const cnt=new Map();out.forEach(o=>cnt.set(o.f.name,(cnt.get(o.f.name)||0)+1));
+  // same file name in different subfolders: prefix with the subfolder so none is dropped as a duplicate
+  return out.map(o=>(cnt.get(o.f.name)>1&&o.dir)?new File([o.f],o.dir.replace(/\/$/,'').split('/').pop()+'_'+o.f.name,{type:o.f.type}):o.f);
+}
 const appBody=document.querySelector('.body');
 window.addEventListener('dragover',e=>{e.preventDefault();appBody.classList.add('drag-over');});
 window.addEventListener('dragleave',e=>{if(e.relatedTarget===null)appBody.classList.remove('drag-over');});
 window.addEventListener('drop',async e=>{
   e.preventDefault();appBody.classList.remove('drag-over');
-  const files=[...e.dataTransfer.files];
-  const item=e.dataTransfer.items&&e.dataTransfer.items[0];
-  if(item&&item.getAsFileSystemHandle){try{sourceFileHandle=await item.getAsFileSystemHandle();}catch(ex){}}
+  const loose=[...e.dataTransfer.files];
+  const items=[...(e.dataTransfer.items||[])].filter(it=>it.kind==='file');
+  // entries and handles must all be requested synchronously, before the first await
+  const entries=items.map(it=>{try{return it.webkitGetAsEntry?it.webkitGetAsEntry():null;}catch(_){return null;}});
+  const hps=items.map(it=>it.getAsFileSystemHandle?it.getAsFileSystemHandle().catch(()=>null):Promise.resolve(null));
+  const handles=await Promise.all(hps);
+  if(handles[0])sourceFileHandle=handles[0];
+  let files=loose;
+  if(items.some((it,i)=>(entries[i]&&entries[i].isDirectory)||(handles[i]&&handles[i].kind==='directory'))){
+    files=[];
+    $('statusEl').textContent='Reading folder...';
+    for(let i=0;i<items.length;i++){
+      if((entries[i]&&entries[i].isDirectory)||(handles[i]&&handles[i].kind==='directory')){
+        try{files.push(...await filesFromFolder(entries[i],handles[i]));}catch(err){showError('Could not read folder: '+err.message);}
+      }else if(loose[i])files.push(loose[i]);
+    }
+    if(!files.length){showError('No loadable files found in the dropped folder.');$('statusEl').textContent='Ready';return;}
+  }
   if(files.length)handleFiles(files);
 });
 $('clearBtn').addEventListener('click',()=>{
