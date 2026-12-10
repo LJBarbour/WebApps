@@ -95,7 +95,9 @@ header .spacer{flex:1;}
    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .ds-ys{display:flex;align-items:center;gap:4px;flex:1 0 100%;order:9;}
 .ds-ys input[type=range]{flex:1;min-width:0;height:10px;margin:0;}
-.ds-ys span{font-family:var(--mono);font-size:8.5px;color:var(--ink-faint);width:28px;text-align:right;}
+.ds-ys span{font-family:var(--mono);font-size:8.5px;color:var(--ink-faint);}
+.ds-ys .ds-yn{width:50px;flex:none;box-sizing:border-box;border:1px solid var(--border);border-radius:3px;background:var(--bg);font-family:var(--mono);font-size:10px;color:var(--ink);padding:1px 3px;}
+.ds-yn:focus{border-color:var(--accent);outline:none;}
 .ds-y{width:52px;flex:none;border:1px solid var(--border);border-radius:3px;background:var(--bg);
    font-family:var(--mono);font-size:10px;color:var(--ink);outline:none;padding:2px 3px;text-align:right;}
 .ds-y:focus{border-color:var(--accent);}
@@ -273,7 +275,7 @@ input[type=checkbox]{accent-color:var(--accent);width:13px;height:13px;cursor:po
     <h3>Stacked plot</h3>
     <ul>
       <li><strong>Line</strong> mode draws each pattern in its own band; <strong>Waterfall</strong> mode overlaps filled traces with a single shared intensity axis -- the classic VT presentation.</li>
-      <li>Each pattern card has an <strong>intensity-range slider</strong> (10&ndash;100%, default 100%). It sets the top of that pattern's band to that percentage of its highest peak, so lower values magnify the weaker peaks and the tallest ones are truncated flat at the band top. Double-click the slider to reset it to 100%. It affects the stacked plot (Line and Waterfall) only, not the intensity map, and is not saved in settings files.</li>
+      <li>Each pattern card has an <strong>intensity-range slider</strong> (10&ndash;100%, default 100%). It sets the top of that pattern's band to that percentage of its highest peak, so lower values magnify the weaker peaks and the tallest ones are truncated flat at the band top. Type an exact value (10&ndash;100) in the box next to the slider, or double-click the slider to reset it to 100%. It affects the stacked plot (Line and Waterfall) only, not the intensity map, and is not saved in settings files.</li>
       <li>Per-pattern colour (swatch on each card) with the Custom scheme, or a scientific colour ramp (Viridis, Plasma, Inferno, Cividis, Cool, Warm).</li>
       <li>Legends are drawn on the canvas and draggable within each band; the snap selector aligns them by left, centre, or right edge.</li>
     </ul>
@@ -877,11 +879,14 @@ function renderDsList(){
       `<span class="ds-meta" title="${escAttr(p.filename)}">${escAttr(p.filename)} \u00B7 ${range}</span></div>`+
       `<input type="number" class="ds-y${yVal===''?' missing':''}" value="${yVal}" placeholder="Y" title="Stimulus value" step="any">`+
       `<button class="ds-ico" title="Remove">\u2715</button>`+
-      `<div class="ds-ys" title="Stacked plot: top of the band as % of this pattern's highest peak (lower = taller peaks, tallest truncated)"><input type="range" min="10" max="100" step="1" value="${p.yScale||100}"><span>${p.yScale||100}%</span></div>`;
+      `<div class="ds-ys" title="Stacked plot: top of the band as % of this pattern's highest peak (lower = taller peaks, tallest truncated)"><input type="range" min="10" max="100" step="1" value="${p.yScale||100}"><input type="number" class="ds-yn" min="10" max="100" step="1" value="${p.yScale||100}"><span>%</span></div>`;
     const[grip,colorIn,mainDiv,yIn,rmBtn,ysDiv]=card.children;
     const nameIn=mainDiv.querySelector('.ds-name');
-    const ysIn=ysDiv.querySelector('input'),ysLbl=ysDiv.querySelector('span');
-    ysIn.addEventListener('input',()=>{p.yScale=+ysIn.value;ysLbl.textContent=p.yScale+'%';scheduleRenderFast();});
+    const ysIn=ysDiv.querySelector('input');
+    const ysNum=ysDiv.querySelector('.ds-yn');
+    ysIn.addEventListener('input',()=>{p.yScale=+ysIn.value;ysNum.value=p.yScale;scheduleRenderFast();});
+    ysNum.addEventListener('input',()=>{const v=+ysNum.value;if(ysNum.value!==''&&isFinite(v)&&v>=10&&v<=100){p.yScale=v;ysIn.value=v;scheduleRenderFast();}});
+    ysNum.addEventListener('change',()=>{let v=Math.round(+ysNum.value);if(ysNum.value===''||!isFinite(v))v=p.yScale||100;v=Math.max(10,Math.min(100,v));p.yScale=v;ysIn.value=v;ysNum.value=v;scheduleRender();});
     ysIn.addEventListener('change',()=>scheduleRender());
     ysIn.addEventListener('dblclick',()=>{ysIn.value=100;ysIn.dispatchEvent(new Event('input'));});
     colorIn.addEventListener('input',()=>{p.colour=colorIn.value;scheduleRender();});

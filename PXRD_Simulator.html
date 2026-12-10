@@ -67,7 +67,9 @@ header .spacer{flex:1;}
 .ds-card .ds-grip:active{cursor:grabbing;}
 .ds-ys{display:flex;align-items:center;gap:4px;flex:1 0 100%;order:9;}
 .ds-ys input[type=range]{flex:1;min-width:0;height:10px;margin:0;}
-.ds-ys span{font-family:var(--mono);font-size:8.5px;color:var(--ink-faint);width:28px;text-align:right;}
+.ds-ys span{font-family:var(--mono);font-size:8.5px;color:var(--ink-faint);}
+.ds-ys .ds-yn{width:50px;flex:none;box-sizing:border-box;border:1px solid var(--border);border-radius:3px;background:var(--bg);font-family:var(--mono);font-size:10px;color:var(--ink);padding:1px 3px;}
+.ds-yn:focus{border-color:var(--accent);outline:none;}
 .ds-card input[type=color]{width:20px;height:18px;padding:0;border:1px solid var(--border);border-radius:3px;cursor:pointer;flex:none;background:none;}
 .ds-card .ds-name{flex:1;min-width:0;border:none;background:transparent;font-family:var(--sans);
    font-size:11.5px;color:var(--ink);outline:none;padding:1px 2px;border-radius:2px;}
@@ -623,7 +625,7 @@ input[type=checkbox]{accent-color:var(--accent);width:13px;height:13px;}
       <li>Drop one or more <strong>CIF</strong>, <strong>SHELX (.res/.ins)</strong>, <strong>experimental PXRD files</strong> (.xy, .xye, .xrdml, .raw, .brml, .uxd, .ras, .rasx, .asc, .rd, .udf, .gsa, .fxye, .zip ...) anywhere on the page. Each structure file becomes a simulated pattern with its own colour.</li>
       <li>Optionally drop an <strong>experimental file</strong> to overlay it (normalised to 100). Formats are detected from the file content: text columns (<code>.xy .xye .dat .txt .csv</code>, 2&theta; &amp; intensity; headers, comment lines and a single-number wavelength line are skipped), Malvern Panalytical <code>.xrdml</code>, Bruker <code>.raw</code> (RAW4.00, RAW1.01, RAW2, v1), <code>.brml</code> and <code>.uxd</code>, Rigaku <code>.ras .rasx .asc</code>, Philips <code>.rd .udf</code>, GSAS <code>.gsa .gss .fxye</code>, and <code>.zip</code> archives of these. Files with several scans/ranges add one pattern per scan. Not readable: Rigaku/Shimadzu/STOE binary <code>.raw</code>, and intensity-only files with no angle axis -- export those as .xy or .xrdml. Only <code>.xy/.xye/.xrdml</code> and Bruker RAW4.00 have been tested on real instrument files; the other formats follow published format descriptions.</li>
       <li><strong>Colour scheme</strong> (Data Appearance) sets every pattern black, to a colour ramp (Viridis, Plasma, Inferno, Cividis, Cool, Warm) spread along the list order, or to the swatch colour on each card (<em>Per pattern</em>, the default). It applies to lines, fills, markers, stems, hkl labels and legends and is saved in settings files.</li>
-      <li>Each pattern card has an <strong>intensity-range slider</strong> (10&ndash;100%, default 100%): the top of that pattern's band becomes that percentage of its highest peak (its smallest value stays at the band bottom), so lower values magnify weaker peaks and the tallest ones are truncated flat at the band top. Double-click the slider to reset. It works with every scale and with Scale to visible peaks, and is not saved in settings files. Rows reorder by dragging the grip (&#x28FF;) only.</li>
+      <li>Each pattern card has an <strong>intensity-range slider</strong> (10&ndash;100%, default 100%): the top of that pattern's band becomes that percentage of its highest peak (its smallest value stays at the band bottom), so lower values magnify weaker peaks and the tallest ones are truncated flat at the band top. Type an exact value (10&ndash;100) in the box next to the slider, or double-click the slider to reset. It works with every scale and with Scale to visible peaks, and is not saved in settings files. Rows reorder by dragging the grip (&#x28FF;) only.</li>
       <li>Drop a <strong>folder</strong> to load every supported file in it and in all its subfolders: CIF and SHELX res/ins files are simulated, diffraction files and <code>.zip</code> archives are loaded (same-named files in different subfolders get the subfolder name as a prefix).</li>
       <li>A <strong>.zip</strong> may mix structure files (CIF, SHELX res/ins) and diffraction files: structures are simulated and the diffraction files plotted as experimental patterns, each as its own card.</li>
       <li>Click a pattern card on the left to select it -- <strong>Save .xy of selected</strong> (under Output) exports that one pattern's data.</li>
@@ -1885,11 +1887,14 @@ function renderDsList(){
       `<span class="ds-badge">${d.type==='sim'?(d.format||'CIF'):'EXP'}</span>`+
       `<button class="ds-ico ${d.visible?'':'off'}" title="Show / hide">${d.visible?'&#x1F441;':'--'}</button>`+
       `<button class="ds-ico" title="Remove">\u2715</button>`+
-      `<div class="ds-ys" title="Top of this pattern's band as % of its highest peak (lower = taller peaks, tallest truncated)"><input type="range" min="10" max="100" step="1" value="${d.yPct||100}"><span>${d.yPct||100}%</span></div>`;
+      `<div class="ds-ys" title="Top of this pattern's band as % of its highest peak (lower = taller peaks, tallest truncated)"><input type="range" min="10" max="100" step="1" value="${d.yPct||100}"><input type="number" class="ds-yn" min="10" max="100" step="1" value="${d.yPct||100}"><span>%</span></div>`;
     const[grip,colorIn,nameIn,,eyeBtn,rmBtn,ysDiv]=card.children;
-    const ysIn=ysDiv.querySelector('input'),ysLbl=ysDiv.querySelector('span');
+    const ysIn=ysDiv.querySelector('input');
+    const ysNum=ysDiv.querySelector('.ds-yn');
     ysDiv.addEventListener('click',e=>e.stopPropagation());
-    ysIn.addEventListener('input',()=>{d.yPct=+ysIn.value;ysLbl.textContent=d.yPct+'%';fastRedraw=true;scheduleRedraw();});
+    ysIn.addEventListener('input',()=>{d.yPct=+ysIn.value;ysNum.value=d.yPct;fastRedraw=true;scheduleRedraw();});
+    ysNum.addEventListener('input',()=>{const v=+ysNum.value;if(ysNum.value!==''&&isFinite(v)&&v>=10&&v<=100){d.yPct=v;ysIn.value=v;fastRedraw=true;scheduleRedraw();}});
+    ysNum.addEventListener('change',()=>{let v=Math.round(+ysNum.value);if(ysNum.value===''||!isFinite(v))v=d.yPct||100;v=Math.max(10,Math.min(100,v));d.yPct=v;ysIn.value=v;ysNum.value=v;fastRedraw=false;scheduleRedraw();});
     ysIn.addEventListener('change',()=>{fastRedraw=false;scheduleRedraw();});
     ysIn.addEventListener('dblclick',()=>{ysIn.value=100;ysIn.dispatchEvent(new Event('input'));ysIn.dispatchEvent(new Event('change'));});
     grip.addEventListener('mousedown',()=>{card.draggable=true;});
