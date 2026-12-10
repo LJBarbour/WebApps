@@ -106,6 +106,12 @@ header .spacer{flex:1;}
 .ds-ico{border:none;background:transparent;cursor:pointer;font-size:11px;line-height:1;
    color:var(--ink-faint);padding:2px;flex:none;transition:color .15s;}
 .ds-ico:hover{color:var(--danger);}
+.ds-master{display:flex;align-items:center;gap:5px;margin:0 0 5px;font-size:11px;color:var(--ink);}
+.ds-master label{flex:none;cursor:pointer;}
+.ds-master input[type=range]{flex:1;min-width:0;height:10px;margin:0;}
+.ds-master input:disabled,.ds-master.off span{opacity:.4;}
+.ds-master .ds-yn{width:50px;flex:none;box-sizing:border-box;border:1px solid var(--border);border-radius:3px;background:var(--bg);font-family:var(--mono);font-size:10px;color:var(--ink);padding:1px 3px;}
+.ds-master span{font-family:var(--mono);font-size:8.5px;color:var(--ink-faint);}
 .ds-empty{font-size:11px;color:var(--ink-faint);padding:4px 2px;}
 
 .btn{width:100%;padding:6px;background:var(--accent);color:#fff;border:none;border-radius:4px;
@@ -205,7 +211,7 @@ input[type=checkbox]{accent-color:var(--accent);width:13px;height:13px;cursor:po
 </head>
 <body>
 <header>
-  <h1>Vx-PXRD Viewer <span class="ver" title="Time and date of the last update">(00:31, 10/12/2026)</span></h1>
+  <h1>Vx-PXRD Viewer <span class="ver" title="Time and date of the last update">(17:39, 10/12/2026)</span></h1>
   <span class="spacer"></span>
   <div class="modeseg" id="modeSeg">
     <button data-mode="stack" class="on">Stacked</button>
@@ -231,6 +237,7 @@ input[type=checkbox]{accent-color:var(--accent);width:13px;height:13px;cursor:po
 
   <div class="s-head">Patterns <span class="cnt" id="dsCount"></span>
     <span class="tail" style="font-size:8.5px;text-transform:none;letter-spacing:0;">drag &#x28FF; to reorder</span></div>
+  <div class="ds-master off" id="yAllRow" title="Tick to set the band scale of every pattern at once with this slider"><input type="checkbox" id="yAllOn"><label for="yAllOn">All bands</label><input type="range" id="yAllSl" min="10" max="100" step="1" value="100" disabled><input type="number" id="yAllN" class="ds-yn" min="10" max="100" step="1" value="100" disabled><span>%</span></div>
   <div class="ds-list" id="dsList"><div class="ds-empty">Nothing loaded yet.</div></div>
 </div>
 
@@ -276,7 +283,9 @@ input[type=checkbox]{accent-color:var(--accent);width:13px;height:13px;cursor:po
     <h3>Stacked plot</h3>
     <ul>
       <li><strong>Line</strong> mode draws each pattern in its own band; <strong>Waterfall</strong> mode overlaps filled traces with a single shared intensity axis -- the classic VT presentation.</li>
-      <li>Each pattern card has an <strong>intensity-range slider</strong> (10&ndash;100%, default 100%). It sets the top of that pattern's band to that percentage of its highest intensity (the lowest intensity stays at the band bottom), so lower values magnify the weaker peaks and the tallest ones are truncated flat at the band top. Type an exact value (10&ndash;100) in the box next to the slider, or double-click the slider to reset it to 100%. It affects the stacked plot (Line and Waterfall) only, not the intensity map, and is not saved in settings files.</li>
+      <li>With <strong>Fit window</strong> the figure is laid out at a fixed width and scaled to the window, so fonts and line weights scale with the window just as they do for the preset and custom sizes.</li>
+      <li>All sliders (band sliders, line weight, offsets, ...) update the plot continuously while you drag. The first pattern in the list is the uppermost in the stacked plot and the intensity map (<strong>Reverse order</strong> flips it).</li>
+      <li>Each pattern card has an <strong>intensity-range slider</strong> (10&ndash;100%, default 100%). It sets the top of that pattern's band to that percentage of its highest intensity (the lowest intensity stays at the band bottom), so lower values magnify the weaker peaks and the tallest ones are truncated flat at the band top. Type an exact value (10&ndash;100) in the box next to the slider, or double-click the slider to reset it to 100%. It affects the stacked plot (Line and Waterfall) only, not the intensity map, and is not saved in settings files. Tick <strong>All bands</strong> above the pattern list to enable the master slider beneath it: moving it sets every pattern's slider to the same value at once (greyed out while unticked; individual sliders can still be adjusted afterwards).</li>
       <li>Per-pattern colour (swatch on each card) with the Custom scheme, or a scientific colour ramp (Viridis, Plasma, Inferno, Cividis, Cool, Warm).</li>
       <li>Legends are drawn on the canvas and draggable within each band; the snap selector aligns them by left, centre, or right edge.</li>
     </ul>
@@ -819,6 +828,7 @@ async function loadFiles(files){
     setStatus(`${patterns.length} pattern${patterns.length>1?'s':''} loaded`,'ok');
     scheduleRender();}
 }
+function mapRevEff(){const L=patterns;let f=val('cYMode')==='sequence'||(L.length>1&&L[0].y<L[L.length-1].y);return !!val('cMapReverse')!==f;} // list order: first pattern on top
 function sortPatterns(){
   const allY=patterns.every(p=>p.y!=null&&isFinite(p.y));
   if(allY)patterns.sort((a,b)=>a.y-b.y);
@@ -935,7 +945,7 @@ function resample(twoTheta,intensity,gMin,gMax,N){
   const out=new Float32Array(N),step=(gMax-gMin)/(N-1),n=twoTheta.length;let j=0;
   for(let i=0;i<N;i++){const tt=gMin+i*step;
     while(j<n-2&&twoTheta[j+1]<tt)j++;
-    if(j>=n-1){out[i]=intensity[n-1];continue;}
+    if(tt<twoTheta[0]-1e-9||tt>twoTheta[n-1]+1e-9){out[i]=NaN;continue;}   // outside the measured range: no data (never extrapolate)
     const t=(twoTheta[j]===twoTheta[j+1])?0:(tt-twoTheta[j])/(twoTheta[j+1]-twoTheta[j]);
     out[i]=intensity[j]*(1-t)+intensity[j+1]*t;}
   return out;
@@ -945,7 +955,7 @@ function normalize(arr,mode,gMin,gMax){
   if(mode==='global'){lo=gMin;hi=gMax;}
   else{lo=Infinity;hi=-Infinity;for(let i=0;i<N;i++){if(arr[i]<lo)lo=arr[i];if(arr[i]>hi)hi=arr[i];}if(mode==='per')lo=0;}
   const range=hi-lo,out=new Float32Array(N);if(range===0)return out;
-  for(let i=0;i<N;i++)out[i]=Math.max(0,Math.min(1,(arr[i]-lo)/range));
+  for(let i=0;i<N;i++){const v=(arr[i]-lo)/range;out[i]=isFinite(v)?Math.max(0,Math.min(1,v)):0;}
   return out;
 }
 
@@ -1351,9 +1361,9 @@ function drawStack(be,W,H,forScreen,skipLegends){
       const baseY=M.top+traceH+idx*stepY; // baseline for this trace
       const col=strokeFor(L.p,idx);
       const pts=[];
-      for(let i=0;i<L.arr.length;i++){const x=M.left+(i/(L.arr.length-1))*plotW;
+      for(let i=0;i<L.arr.length;i++){if(L.arr[i]!==L.arr[i])continue;const x=M.left+(i/(L.arr.length-1))*plotW;
         const norm=Math.min(1,(L.arr[i]-L.lo)/L.range);pts.push(x,baseY-norm*traceH);}
-      if(wfFill>0){const fp=pts.slice();fp.push(M.left+plotW,baseY,M.left,baseY);
+      if(wfFill>0&&pts.length>=4){const fp=pts.slice();fp.push(pts[pts.length-2],baseY,pts[0],baseY);
         be.fillPoly(fp,hexAlpha('#FFFFFF',1));            // opaque white knockout first
         be.fillPoly(fp,hexAlpha(col,wfFill*0.28));}
       be.poly(pts,col,lineWt);
@@ -1362,7 +1372,7 @@ function drawStack(be,W,H,forScreen,skipLegends){
     lines.forEach((L,idx)=>{
       const bandTop=M.top+idx*bandH,drawTop=bandTop+4,drawBottom=bandTop+bandH-4,usableH=drawBottom-drawTop;
       const col=strokeFor(L.p,idx);const pts=[];
-      for(let i=0;i<L.arr.length;i++){const x=M.left+(i/(L.arr.length-1))*plotW;
+      for(let i=0;i<L.arr.length;i++){if(L.arr[i]!==L.arr[i])continue;const x=M.left+(i/(L.arr.length-1))*plotW;
         const norm=Math.min(1,(L.arr[i]-L.lo)/L.range);pts.push(x,drawBottom-norm*usableH);}
       be.poly(pts,col,lineWt);
     });
@@ -1444,7 +1454,7 @@ function computeMapArrays(ttMin,ttMax){
   if(yMode==='stimulus'){ordered=[...patterns].sort((a,b)=>a.y-b.y);
     const yv=ordered.map(p=>p.y);yMin=yv[0];yMax=yv[yv.length-1];const r=yMax-yMin||1;rowFrac=yv.map(v=>(v-yMin)/r);}
   else{ordered=[...patterns];yMin=ordered[0].y;yMax=ordered[ordered.length-1].y;rowFrac=ordered.map((_,i)=>i/(ordered.length-1));}
-  if(val('cMapReverse'))ordered=ordered.slice().reverse();
+  if(mapRevEff())ordered=ordered.slice().reverse();
   const raw=ordered.map(p=>resample(p.twoTheta,p.intensity,ttMin,ttMax,GRID));
   if(emph>1)for(const arr of raw){let lo=Infinity;for(let i=0;i<arr.length;i++)if(arr[i]<lo)lo=arr[i];
     for(let i=0;i<arr.length;i++){const v=arr[i]-lo;arr[i]=v>0?Math.pow(v,emph):0;}}
@@ -1550,7 +1560,7 @@ function drawMap(be,W,H,forScreen){
   be.text(xLabelTxt,left+plotW/2,H-4,{size:labelSz,font,color:INK,align:'center',baseline:'bottom'});
 
   // y axis
-  const mapRev=val('cMapReverse');
+  const mapRev=mapRevEff();
   if(yMode==='stimulus'){const yRange=yMax-yMin||1,yStep=manualYStep>0?manualYStep:niceStep(yRange/6),yDec=decimalsForStep(yStep);
     for(let yv=Math.ceil(yMin/yStep)*yStep;yv<=yMax+1e-9;yv=+(yv+yStep).toFixed(9)){
       const frac=(yv-yMin)/yRange;
@@ -1613,7 +1623,7 @@ function figureSize(){
   const wrap=$('plotWrap');
   const dims=presetDims();
   if(mode==='stack'){
-    const lockW=dims?dims[0]:Math.max(400,wrap.clientWidth-28);
+    const lockW=dims?dims[0]:1004; // Fit window: fixed reference width, scaled to the window so fonts scale with it
     // height computed inside drawStack via layout; measure by a dry run is overkill -- recompute here:
     const N=patterns.length||1;const bandH=Math.max(24,numv('cBandH',80));
     const wf=val('cStackStyle')==='waterfall';const wfOffset=numv('cWfOffset',34)/100;
@@ -1623,7 +1633,7 @@ function figureSize(){
     const top=Math.round(14+labelSz*0.2),bottom=stackBottomMargin();
     return[lockW,top+plotH+bottom];
   }else{
-    const lockW=dims?dims[0]:Math.max(400,wrap.clientWidth-28);
+    const lockW=dims?dims[0]:1004;
     const h=dims?dims[1]:(numv('cMapH',NaN)||Math.round(lockW*0.58));
     return[lockW,h];
   }
@@ -1644,7 +1654,7 @@ function doRender(){
   }
   let[W,H]=figureSize();
   const wrap=$('plotWrap');const availW=wrap.clientWidth-28,availH=wrap.clientHeight-28;
-  let scale=Math.min(1,availW/W,mode==='map'?availH/H:1);if(!isFinite(scale)||scale<=0)scale=1;
+  let scale=presetDims()?Math.min(1,availW/W,mode==='map'?availH/H:1):Math.min(availW/W,mode==='map'?availH/H:Infinity);if(!isFinite(scale)||scale<=0)scale=1;
   const dpr=(window.devicePixelRatio||1);
   canvas.style.width=Math.round(W*scale)+'px';canvas.style.height=Math.round(H*scale)+'px';
   {const cw=Math.round(W*scale*dpr),ch=Math.round(H*scale*dpr);if(canvas.width!==cw)canvas.width=cw;if(canvas.height!==ch)canvas.height=ch;}
@@ -1780,7 +1790,8 @@ document.querySelectorAll('#rightPanel input, #rightPanel select').forEach(el=>{
     if(el.id==='cStkSnap'){/* keep snapXFrac; recompute default on next render */}
     if(el.id==='cTtMin'||el.id==='cTtMax')viewTt=null;
     if(el.id==='cSizePreset')$('sizeInputRow').style.display=(val('cSizePreset')==='custom')?'flex':'none';
-    scheduleRender();});
+    if(el.type==='range')scheduleRenderFast();else scheduleRender();});
+  if(el.type==='range')el.addEventListener('change',scheduleRender);
   if(el.type==='color')el.addEventListener('input',scheduleRender);
 });
 $('cResetLegends')&&$('cResetLegends').addEventListener('click',()=>{Object.keys(legendPositions).forEach(k=>delete legendPositions[k]);snapXFrac=null;scheduleRender();});
@@ -1944,7 +1955,7 @@ canvas.addEventListener('mousemove',e=>{if(!plotMeta)return;const{x,y}=evtXY(e);
       if(fy>=0&&fy<=1){let yv;if(yMode==='sequence'){const frac=1-fy;const n=rowFrac.length;
         if(frac<=rowFrac[0])yv=ordered[0].y;else if(frac>=rowFrac[n-1])yv=ordered[n-1].y;
         else{yv=ordered[0].y;for(let k=0;k<n-1;k++)if(frac>=rowFrac[k]&&frac<=rowFrac[k+1]){const sp=rowFrac[k+1]-rowFrac[k];const t=sp>0?(frac-rowFrac[k])/sp:0;yv=ordered[k].y*(1-t)+ordered[k+1].y*t;break;}}}
-        else yv=val('cMapReverse')?(yMin+fy*(yMax-yMin)):(yMax-fy*(yMax-yMin));
+        else yv=mapRevEff()?(yMin+fy*(yMax-yMin)):(yMax-fy*(yMax-yMin));
         const lbl=(val('cYLabel')||'Y').replace(/\s*\(.*\)/,'');txt+=`  \u00B7  ${lbl} ${yv.toFixed(1)}`;}}
     tip.textContent=txt;tip.style.display='block';tip.style.left=(e.clientX+14)+'px';tip.style.top=(e.clientY-24)+'px';
     $('cursorEl').textContent=txt;
@@ -1959,6 +1970,22 @@ window.addEventListener('mouseup',e=>{
 canvas.addEventListener('dblclick',()=>{viewTt=null;$('cTtMin').value='';$('cTtMax').value='';scheduleRender();});
 canvas.addEventListener('mouseleave',()=>{$('floatTip').style.display='none';$('cursorEl').textContent='';});
 $('zoomResetBtn').addEventListener('click',()=>{viewTt=null;$('cTtMin').value='';$('cTtMax').value='';scheduleRender();});
+
+// master band-scale slider: sets every pattern's band slider at once
+function setAllBands(v){
+  v=Math.max(10,Math.min(100,Math.round(v)));
+  patterns.forEach(p=>{p.yScale=v;});
+  $('yAllSl').value=v;$('yAllN').value=v;
+  document.querySelectorAll('#dsList .ds-ys').forEach(b=>{b.children[0].value=v;b.children[1].value=v;});
+}
+$('yAllOn').addEventListener('change',()=>{
+  const on=$('yAllOn').checked;
+  $('yAllSl').disabled=!on;$('yAllN').disabled=!on;$('yAllRow').classList.toggle('off',!on);
+});
+$('yAllSl').addEventListener('input',()=>{setAllBands(+$('yAllSl').value);scheduleRenderFast();});
+$('yAllSl').addEventListener('change',()=>{scheduleRender();});
+$('yAllSl').addEventListener('dblclick',()=>{setAllBands(100);scheduleRender();});
+$('yAllN').addEventListener('change',()=>{setAllBands(+$('yAllN').value||100);scheduleRender();});
 
 // init
 syncLabels();applyModeVisibility();updateButtons();
