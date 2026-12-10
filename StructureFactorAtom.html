@@ -45,7 +45,11 @@ header .tag{color:var(--muted);flex:1;min-width:200px}
 .stage .wide{grid-column:1/-1}
 .bgrid{display:grid;grid-template-columns:270px minmax(0,1fr);gap:14px;padding:12px 14px 4px;align-items:start}
 .cv.cb{height:270px}.cv.ct{height:170px}
-.cv.ct canvas{cursor:ew-resize}
+.ctl{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 14px;border-top:1px solid var(--line);background:var(--panel2)}
+.ctl input[type=range]{flex:1;min-width:90px}
+.ctl button{padding:4px 9px;font-size:13px}
+.ctl #sweep{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+[data-theme="dark"] .ctl #sweep{color:#06222c}
 .beq{margin-top:6px;font-size:17px;line-height:1.85;overflow-x:auto;white-space:nowrap}
 .three{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:10px;padding:8px 14px 14px}
 .tc{border:1px solid var(--line);border-left:6px solid var(--c);border-radius:8px;padding:8px 12px;background:var(--panel2);font-size:14px}
@@ -180,8 +184,7 @@ th:first-child,td:first-child{text-align:left}
     <div class="row"><label class="cz">z</label><input type="range" id="zr" min="0" max="1" step="0.005"><input type="number" id="zn" min="0" max="1" step="0.01"></div>
     <div class="pos hint" id="pos">Special positions:</div>
     <div class="shiftbox">
-     <div class="hint" style="margin-bottom:4px"><b>Or set the phase directly.</b> The planes through the atom are the origin planes shifted by τ·<i>d</i>. Drag τ and the atom slides along the plane normal.</div>
-     <div class="rowc"><span class="m cp"><i>τ</i></span><input type="range" id="tr" min="0" max="1" step="0.005"><span id="tv" class="m"></span></div>
+     <div class="hint" style="margin-bottom:4px"><b>The atom is fixed here and nowhere else.</b> The panels on the right never move it. They shift the planes of the chosen reflection instead.</div>
      <div class="hint" id="shiftInfo"></div>
      <div class="terms m" id="terms"></div>
     </div>
@@ -195,10 +198,6 @@ th:first-child,td:first-child{text-align:left}
     <div class="rowc"><span class="m"><i>b</i></span><input type="range" id="br" min="3" max="12" step="0.1"><span id="bv"></span></div>
     <div class="rowc"><span class="m"><i>c</i></span><input type="range" id="cr" min="3" max="12" step="0.1"><span id="cv"></span></div>
     <div class="hint">Cell edges in Å, drawn orthogonal (α=β=γ=90°) for clarity. The mathematics only uses fractional coordinates, so it holds for any cell.</div>
-    <div class="btnrow" style="margin-top:12px">
-     <button class="btn-primary" id="sweep">▶ Sweep atom along the plane normal</button>
-    </div>
-    <div class="rowc"><span class="hint">speed</span><input type="range" id="spd" min="0.05" max="1" step="0.05" value="0.25"><span></span></div>
    </div>
   </div>
  </aside>
@@ -216,17 +215,22 @@ th:first-child,td:first-child{text-align:left}
    <div class="readout" id="ro3"></div>
   </div>
   <div class="card">
-   <h2>The atom's arrow in the complex plane <span class="sp"></span><span style="text-transform:none;letter-spacing:0">drag the arrow tip</span></h2>
+   <h2>The atom's arrow, and your trial plane shift ψ <span class="sp"></span><span style="text-transform:none;letter-spacing:0">drag the dashed axis</span></h2>
    <div class="cv c2" id="cv2w"><canvas id="cv2"></canvas></div>
    <div class="readout" id="ro2"></div>
   </div>
   <div class="card">
-   <h2>Planes shifted off the origin = the phase <span class="sp"></span><span style="text-transform:none;letter-spacing:0">drag sideways</span></h2>
+   <h2>Shift the planes until they hit the atom: ψ = phase <span class="sp"></span><span style="text-transform:none;letter-spacing:0">drag sideways</span></h2>
    <div class="cv c1" id="cv1w"><canvas id="cv1"></canvas></div>
+   <div class="ctl">
+    <span class="m cp" title="shift of the plane stack, in turns of the wave">ψ</span><input type="range" id="psr" min="0" max="1" step="0.001" aria-label="plane shift psi"><span id="psv" class="m" style="min-width:150px"></span>
+    <button id="psnap" title="set ψ to the reflection's phase α">Snap to the answer</button><button id="pszero">ψ = 0</button>
+    <button id="sweep">▶ Slide planes</button><input type="range" id="spd" min="0.05" max="1" step="0.05" value="0.25" style="max-width:80px" aria-label="slide speed">
+   </div>
    <div class="readout" id="ro1"></div>
   </div>
   <div class="card wide">
-   <h2>How <span class="cx">x</span>, <span class="cy">y</span>, <span class="cz">z</span> build the phase: φ = 2π(<i>h</i><span class="cx">x</span> + <i>k</i><span class="cy">y</span> + <i>l</i><span class="cz">z</span>) <span class="sp"></span><span style="text-transform:none;letter-spacing:0">drag the round handles</span></h2>
+   <h2>How <span class="cx">x</span>, <span class="cy">y</span>, <span class="cz">z</span> build the phase: φ = 2π(<i>h</i><span class="cx">x</span> + <i>k</i><span class="cy">y</span> + <i>l</i><span class="cz">z</span>) <span class="sp"></span><span style="text-transform:none;letter-spacing:0">set x, y, z on the left</span></h2>
    <div class="bgrid">
     <div class="cv cb"><canvas id="cvb"></canvas></div>
     <div>
@@ -272,7 +276,7 @@ const SYMS={
 };
 const S={h:1,k:1,l:0,a:7,b:6,c:5,sym:"P",active:0,
  atoms:[{el:"C",f:6,x:.30,y:.15,z:.20}],
- yaw:-.7,pitch:.45,zoom:1,showPlanes:true,showShift:true,showWalk:true,showNormal:true,sweep:false,speed:.25};
+ yaw:-.7,pitch:.45,zoom:1,psi:0,showPlanes:true,showShift:true,showWalk:true,showNormal:true,sweep:false,speed:.25};
 const wrap=v=>{v-=Math.floor(v);return v>1-1e-9?0:v};
 const frac=v=>v-Math.floor(v);
 const fmt=(v,n=3)=>{let s=(Math.abs(v)<Math.pow(10,-n)/2?0:v).toFixed(n);return s.replace("-","−")};
@@ -304,11 +308,12 @@ function geom(){
  return{g,gl,zero,d,n,tlo,thi,theta:sinT<=1?Math.asin(sinT):NaN};
 }
 function activeIdx(){return S.active*SYMS[S.sym].ops.length}
-function moveAlongNormal(dt){
- const n2=S.h*S.h+S.k*S.k+S.l*S.l;if(!n2)return;
- const at=S.atoms[S.active];
- at.x=wrap(at.x+dt*S.h/n2);at.y=wrap(at.y+dt*S.k/n2);at.z=wrap(at.z+dt*S.l/n2);
-}
+/* psi = trial shift of the reflection's plane stack off the origin, in turns (1 = one plane spacing d).
+   The atoms never move because of psi; psi only moves the planes. */
+function setPsi(v){S.psi=((v%1)+1)%1}
+const MATCH=.0014; /* 0.5 degree */
+function misfit(R){const e=R.items[activeIdx()];let d=e.t-S.psi;return d-Math.round(d)} /* active atom to nearest shifted plane, in d */
+function angMis(R){let d=R.alpha/TAU-S.psi;return d-Math.round(d)} /* total phase alpha minus psi, in turns */
 
 /* ---------- colours ---------- */
 let CC={};
@@ -396,11 +401,7 @@ function draw3D(R,G){
  const addPlane=(n,kind,near)=>{const P=planePoly(n,G);if(!P)return;const q=P.map(proj);scene.push({w:q.reduce((s,p)=>s+p[2],0)/q.length,kind,q,near})};
  if(!G.zero){
   if(S.showPlanes)for(let n=Math.ceil(G.tlo-1e-9);n<=Math.floor(G.thi+1e-9);n++)addPlane(n,"plane",n===0);
-  if(S.showShift){
-   const tau=frac(t0);
-   for(let n=Math.ceil(G.tlo-tau-1e-9);n<=Math.floor(G.thi-tau+1e-9);n++)if(Math.abs(n+tau-t0)>1e-6&&tau>1e-6)addPlane(n+tau,"shift");
-   addPlane(t0,"own");
-  }
+  if(S.showShift)for(let n=Math.ceil(G.tlo-S.psi-1e-9);n<=Math.floor(G.thi-S.psi+1e-9);n++)addPlane(n+S.psi,Math.abs(n+S.psi-t0)<MATCH?"own":"shift");
  }
  R.items.forEach((e,idx)=>{
   const p=proj(cart(e.x,e.y,e.z));
@@ -435,8 +436,8 @@ function draw3D(R,G){
   const e=R.items[activeIdx()],pe=proj(cart(e.x,e.y,e.z)),pf=at(e.t*G.d);
   ctx.setLineDash([3,4]);ctx.strokeStyle=acc;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(pe[0],pe[1]);ctx.lineTo(pf[0],pf[1]);ctx.stroke();ctx.setLineDash([]);
   ctx.fillStyle=acc;ctx.beginPath();ctx.moveTo(pf[0],pf[1]-6);ctx.lineTo(pf[0]+6,pf[1]);ctx.lineTo(pf[0],pf[1]+6);ctx.lineTo(pf[0]-6,pf[1]);ctx.closePath();ctx.fill();
-  const pq=at(Math.floor(e.t)*G.d);
-  ctx.strokeStyle=acc;ctx.lineWidth=6;ctx.lineCap="butt";ctx.beginPath();ctx.moveTo(pq[0],pq[1]);ctx.lineTo(pf[0],pf[1]);ctx.stroke();
+  const dl=misfit(R),pq=at((e.t-dl)*G.d);
+  if(Math.abs(dl)>MATCH){ctx.strokeStyle=CC["--imag"];ctx.lineWidth=6;ctx.lineCap="butt";ctx.beginPath();ctx.moveTo(pq[0],pq[1]);ctx.lineTo(pf[0],pf[1]);ctx.stroke()}
 
  }
  // key (top-left)
@@ -444,12 +445,16 @@ function draw3D(R,G){
   const e=R.items[activeIdx()],cols=AXC();let y=18;
   const row=parts=>{let x=12;ctx.font="700 13px system-ui,sans-serif";parts.forEach(([t,c])=>{label(ctx,t,x,y,c,"left","700 13px system-ui,sans-serif");x+=ctx.measureText(t).width});y+=18};
   if(S.showWalk)row([["walk  ",CC["--muted"]],["h·x = "+fmt(S.h*e.x),cols[0]],["   k·y = "+fmt(S.k*e.y),cols[1]],["   l·z = "+fmt(S.l*e.z),cols[2]],["   → t = "+fmt(e.t),CC["--plane"]]]);
-  if(S.showNormal&&!G.zero)row([["d = "+fmt(G.d,2)+" Å    ",ink],["shift τ·d = "+fmt(frac(e.t)*G.d,2)+" Å  (τ = "+fmt(frac(e.t))+")",acc]]);
+  if(!G.zero){
+   const dl=misfit(R),ok=Math.abs(dl)<MATCH;
+   row([["d = "+fmt(G.d,2)+" Å    ",ink],["planes shifted by ψ·d = "+fmt(S.psi*G.d,2)+" Å",acc]]);
+   row(ok?[["✓ a shifted plane passes through the atom: ψ = τ",CC["--real"]]]:[["atom is "+fmt(Math.abs(dl)*G.d,2)+" Å off the nearest shifted plane",CC["--imag"]],["   (ψ moves the planes, not the atom)",CC["--muted"]]]);
+  }
  }
  if(S.showWalk)drawWalk(ctx,R.items[activeIdx()]);
  // legend
  if(!G.zero){
-  const lg=[[plane,"solid","planes through the lattice points (origin planes)"],[acc,"dash","same stack shifted to pass through the atom"]];
+  const lg=[[plane,"solid","planes through the lattice points (origin planes)"],[acc,"dash","the same stack shifted by ψ (your control, right)"]];
   lg.forEach(([c,k,t],i)=>{const y=H-34+i*16;ctx.strokeStyle=c;ctx.lineWidth=2.4;ctx.setLineDash(k==="dash"?[5,3]:[]);ctx.beginPath();ctx.moveTo(12,y);ctx.lineTo(34,y);ctx.stroke();ctx.setLineDash([]);label(ctx,t,40,y,CC["--ink"],"left","12px system-ui,sans-serif")});
  }
  if(G.zero)label(ctx,"(000): there are no planes – every atom scatters in phase",W/2,H-16,CC["--muted"],"center");
@@ -495,14 +500,23 @@ function drawArgand(R){
   ctx.strokeStyle=multi?CC["--tot"]:ink;ctx.lineWidth=2;ctx.beginPath();ctx.arc(cx,cy,ar,0,-R.alpha,R.alpha>0);ctx.stroke();
   label(ctx,(multi?"α":"α = φ")+" = "+fmt(nrm360(deg(R.alpha)),1)+"°",cx+ar+8+Math.cos(-R.alpha/2)*0,cy-Math.sin(R.alpha/2)*(ar+14)+(R.alpha<0?-6:0),multi?CC["--tot"]:ink,"left","600 13px system-ui,sans-serif");
  }
- // handle on active phasor
- if(start&&!(S.h===0&&S.k===0&&S.l===0)){
-  AG.start=start;
-  ctx.strokeStyle=ink;ctx.lineWidth=2;ctx.beginPath();ctx.arc(start.tx,start.ty,9,0,TAU);ctx.stroke();
-  ctx.fillStyle=hexA(CC["--panel"],.9);ctx.beginPath();ctx.arc(start.tx,start.ty,4,0,TAU);ctx.fill();
- }else AG.start=null;
+ // trial axis at angle psi (this is what the user moves; the atoms stay put)
+ AG.handle=null;
+ if(!(S.h===0&&S.k===0&&S.l===0)){
+  const acc=CC["--accent"],pa=S.psi*TAU,co=Math.cos(pa),si=Math.sin(pa),ext=Rpx+10;
+  ctx.setLineDash([8,5]);ctx.strokeStyle=acc;ctx.lineWidth=2.2;ctx.beginPath();ctx.moveTo(cx-co*ext*.55,cy+si*ext*.55);ctx.lineTo(cx+co*ext,cy-si*ext);ctx.stroke();ctx.setLineDash([]);
+  const ov=R.A*co+R.B*si,qx=cx+ov*k*co,qy=cy-ov*k*si;
+  ctx.setLineDash([2,3]);ctx.strokeStyle=acc;ctx.lineWidth=1.8;ctx.beginPath();ctx.moveTo(tx,ty);ctx.lineTo(qx,qy);ctx.stroke();ctx.setLineDash([]);
+  ctx.fillStyle=acc;ctx.beginPath();ctx.arc(qx,qy,4.5,0,TAU);ctx.fill();
+  const ex=cx+co*ext,ey=cy-si*ext;
+  ctx.fillStyle=CC["--panel"];ctx.strokeStyle=acc;ctx.lineWidth=3.5;ctx.beginPath();ctx.arc(ex,ey,9,0,TAU);ctx.fill();ctx.stroke();
+  AG.handle={x:ex,y:ey};
+  label(ctx,"ψ = "+fmt(S.psi*360,1)+"°",ex+(co>=0?14:-14),ey+(si>=0?-10:12),acc,co>=0?"left":"right","700 13px system-ui,sans-serif");
+  label(ctx,(multi?"|F|":"f")+"·cos("+(multi?"α":"φ")+"−ψ) = "+fmt(ov),cx-Rpx-8,H-30,acc,"left","700 12.5px system-ui,sans-serif");
+  if(R.F>1e-9&&Math.abs(angMis(R))<MATCH)label(ctx,"✓ ψ = "+(multi?"α":"φ")+": the shifted planes coincide with the atom",cx-Rpx-8,16,CC["--real"],"left","700 13px system-ui,sans-serif");
+ }
  // note on length
- if(!multi)label(ctx,"length = f = "+fmt(R.items[0].f,1),cx-Rpx,H-14,mut,"left","12px system-ui,sans-serif");
+ if(!multi)label(ctx,"fixed atom arrow: length f = "+fmt(R.items[0].f,1),cx-Rpx-8,H-12,mut,"left","12px system-ui,sans-serif");
 }
 
 /* ---------- wave ---------- */
@@ -521,41 +535,38 @@ function drawWave(R,G){
   ctx.strokeStyle=hexA(CC["--plane"],.5);ctx.lineWidth=1;ctx.setLineDash([2,3]);ctx.beginPath();ctx.moveTo(X(n),m.t);ctx.lineTo(X(n),H-m.b);ctx.stroke();ctx.setLineDash([]);
   if(n%stepL===0)label(ctx,String(n).replace("-","−"),X(n),H-m.b+12,CC["--plane"],"center","600 12px system-ui,sans-serif");
  }
- label(ctx,"t = hx+ky+lz  (distance from the origin plane, in units of d)",(m.l+W-m.r)/2,H-5,mut,"center","11.5px system-ui,sans-serif");
+ label(ctx,"t  (distance along the plane normal, in units of d).  Square = where the atom is: fixed.",(m.l+W-m.r)/2,H-5,mut,"center","11.5px system-ui,sans-serif");
  ctx.strokeStyle=mut;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(m.l,Y(0));ctx.lineTo(W-m.r,Y(0));ctx.stroke();
  label(ctx,"+1",m.l-6,Y(1),mut,"right","11px system-ui,sans-serif");label(ctx,"−1",m.l-6,Y(-1),mut,"right","11px system-ui,sans-serif");
  // curves
  const wc=t=>G.zero?1:Math.cos(TAU*t),ws=t=>G.zero?0:Math.sin(TAU*t);
  const curve=(fn,col,dash,w)=>{ctx.strokeStyle=col;ctx.lineWidth=w;ctx.setLineDash(dash);ctx.beginPath();
   const N=Math.max(120,Math.round((W-m.l-m.r)));for(let i=0;i<=N;i++){const t=lo+(hi-lo)*i/N;i?ctx.lineTo(X(t),Y(fn(t))):ctx.moveTo(X(t),Y(fn(t)))}ctx.stroke();ctx.setLineDash([])};
- curve(ws,CC["--imag"],[5,4],2);curve(wc,CC["--real"],[],2.6);
- if(!G.zero&&R.F>1e-9){
-  const al=R.alpha;curve(t=>Math.cos(TAU*t-al),CC["--tot"],[],3.4);
-  for(let n=Math.ceil(lo-al/TAU);n<=Math.floor(hi-al/TAU);n++){const x=X(al/TAU+n);
-   ctx.fillStyle=CC["--tot"];ctx.beginPath();ctx.moveTo(x,Y(1)-9);ctx.lineTo(x+5,Y(1)-17);ctx.lineTo(x-5,Y(1)-17);ctx.closePath();ctx.fill()}
-  label(ctx,"violet: cos(2πt − α), crests marked ▼",X(lo)+4,Y(-1.14),CC["--tot"],"left","600 12px system-ui,sans-serif");
- }
- label(ctx,"cos 2πt",X(hi)-4,Y(-0.82),CC["--real"],"right","600 12px system-ui,sans-serif");
- label(ctx,"sin 2πt",X(hi)-4,Y(-1.14),CC["--imag"],"right","600 12px system-ui,sans-serif");
- // planes shifted to the active atom
+ ctx.globalAlpha=.55;curve(ws,CC["--imag"],[5,4],1.5);curve(wc,CC["--real"],[],1.8);ctx.globalAlpha=1;
+ label(ctx,"cos 2πt (ψ = 0)",X(hi)-4,Y(-0.82),CC["--real"],"right","600 11.5px system-ui,sans-serif");
+ label(ctx,"sin 2πt (ψ = ¼ turn)",X(hi)-4,Y(-1.14),CC["--imag"],"right","600 11.5px system-ui,sans-serif");
+ const acc=CC["--accent"],psi=S.psi,dlm=misfit(R);
  if(!G.zero){
-  const ea=R.items[activeIdx()],tau=frac(ea.t);
-  for(let n=Math.ceil(lo-tau);n<=Math.floor(hi-tau);n++){const x=X(n+tau);
-   ctx.strokeStyle=CC["--accent"];ctx.lineWidth=Math.abs(n+tau-ea.t)<1e-6?2.6:1.4;ctx.setLineDash([6,4]);ctx.beginPath();ctx.moveTo(x,m.t+14);ctx.lineTo(x,H-m.b);ctx.stroke();ctx.setLineDash([])}
-  const n0=Math.floor(ea.t),xa=X(n0),xb=X(ea.t),yb=m.t+9;
-  if(xb-xa>3){arrow(ctx,xa,yb,xb,yb,CC["--accent"],2.4,7);arrow(ctx,xb,yb,xa,yb,CC["--accent"],2.4,7)}
-  label(ctx,"shift τ = "+fmt(tau)+" d",(xa+xb)/2+ (xb-xa<60?34:0),yb-1,CC["--accent"],"center","700 12px system-ui,sans-serif");
+  // the trial wave: its crests are the shifted planes
+  curve(t=>Math.cos(TAU*(t-psi)),CC["--tot"],[],3.4);
+  label(ctx,"trial wave cos 2π(t − ψ): crests = shifted planes",X(lo)+4,Y(-1.14),CC["--tot"],"left","600 12px system-ui,sans-serif");
+  for(let n=Math.ceil(lo-psi);n<=Math.floor(hi-psi);n++){const x=X(n+psi);
+   const hit=Math.abs(n+psi-R.items[activeIdx()].t)<MATCH;
+   ctx.strokeStyle=acc;ctx.lineWidth=hit?3:1.5;ctx.setLineDash([6,4]);ctx.beginPath();ctx.moveTo(x,m.t+14);ctx.lineTo(x,H-m.b);ctx.stroke();ctx.setLineDash([])}
+  // bracket: the shift off the origin plane
+  const xa=X(0),xb=X(psi),yb=m.t+9;
+  if(xb-xa>14){arrow(ctx,xa,yb,xb,yb,acc,2.4,7);arrow(ctx,xb,yb,xa,yb,acc,2.4,7)}
+  label(ctx,"shift ψ = "+fmt(psi)+" d",(xa+xb)/2+(xb-xa<80?46:0),yb-1,acc,"center","700 12px system-ui,sans-serif");
  }
- // atoms
+ // atoms: fixed in position; stems show where each one sits
  R.items.forEach(e=>{
   const main=e.ai===S.active&&e.oi===0,col=atomCol(e.ai),x=X(e.t);
   ctx.globalAlpha=main?1:.7;
-  const r=main?6.5:4.2;
-  [[wc(e.t),CC["--real"]],[ws(e.t),CC["--imag"]]].forEach(([v,c])=>{
-   ctx.fillStyle=col;ctx.beginPath();ctx.arc(x,Y(v),r,0,TAU);ctx.fill();
-   ctx.strokeStyle=c;ctx.lineWidth=2.4;ctx.beginPath();ctx.arc(x,Y(v),r,0,TAU);ctx.stroke();
-  });
-  ctx.fillStyle=col;ctx.fillRect(x-3,H-m.b-3,6,6);
+  if(main&&!G.zero){ctx.strokeStyle=col;ctx.lineWidth=1.8;ctx.setLineDash([2,3]);ctx.beginPath();ctx.moveTo(x,m.t+14);ctx.lineTo(x,H-m.b);ctx.stroke();ctx.setLineDash([])}
+  const r=main?6.5:4.2,vh=G.zero?1:Math.cos(TAU*(e.t-psi));
+  ctx.fillStyle=col;ctx.beginPath();ctx.arc(x,Y(vh),r+1.5,0,TAU);ctx.fill();
+  ctx.strokeStyle=CC["--tot"];ctx.lineWidth=2.8;ctx.beginPath();ctx.arc(x,Y(vh),r+1.5,0,TAU);ctx.stroke();
+  ctx.fillStyle=col;ctx.fillRect(x-4,H-m.b-4,8,8);
   ctx.globalAlpha=1;
  });
 }
@@ -612,6 +623,10 @@ function drawClock(R){
  arrow(ctx,cx,cy,cx+Math.cos(ph)*r*.98,cy-Math.sin(ph)*r*.98,CC["--tot"],4,13);
  label(ctx,"φ = "+fmt(nrm360(deg(ph)),1)+"°",cx,H-10,CC["--tot"],"center","700 15px system-ui,sans-serif");
  label(ctx,"start",cx+rad(0)+4,cy-9,CC["--muted"],"left","10px system-ui,sans-serif");
+ if(!(S.h===0&&S.k===0&&S.l===0)){
+  const pa=S.psi*TAU;ctx.setLineDash([6,4]);ctx.strokeStyle=CC["--accent"];ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx+Math.cos(pa)*(r+8),cy-Math.sin(pa)*(r+8));ctx.stroke();ctx.setLineDash([]);
+  label(ctx,"ψ",cx+Math.cos(pa)*(r+16),cy-Math.sin(pa)*(r+16),CC["--accent"],"center","italic 700 14px Georgia,serif");
+ }
 }
 function drawTape(R){
  const{ctx,W,H}=prep("cvt"),e=R.items[activeIdx()],tm=termsOf(e),cols=AXC(),c=coefs();
@@ -633,7 +648,7 @@ function drawTape(R){
   const x0=X(p[i]),x1=X(p[i+1]);
   ctx.fillStyle=hexA(cols[i],.85);ctx.fillRect(Math.min(x0,x1),y-8,Math.abs(x1-x0),16);
   const on=c[i]!==0;
-  ctx.fillStyle=CC["--panel"];ctx.strokeStyle=on?cols[i]:CC["--muted"];ctx.lineWidth=3;ctx.beginPath();ctx.arc(x1,y,8,0,TAU);ctx.fill();ctx.stroke();
+  ctx.fillStyle=CC["--panel"];ctx.strokeStyle=on?cols[i]:CC["--muted"];ctx.lineWidth=2.4;ctx.beginPath();ctx.arc(x1,y,5,0,TAU);ctx.fill();ctx.stroke();
   label(ctx,on?(tm[i]>=0?"+":"")+fmt(tm[i]):CO[i]+" = 0: no effect",x1+(tm[i]>=0||!on?14:-14),y,on?cols[i]:CC["--muted"],tm[i]>=0||!on?"left":"right","700 12.5px system-ui,sans-serif");
  });
  const y=Y(3),tt=p[3],x0=X(0),x1=X(tt);
@@ -663,10 +678,10 @@ function builderText(R,G){
 }
 function syncShift(){
  const R=calc(),e=R.items[activeIdx()],G=geom(),tau=frac(e.t);
- if(document.activeElement!==$("tr"))$("tr").value=Math.min(1,tau);
- $("tr").disabled=G.zero;
- $("tv").textContent=G.zero?"–":fmt(tau,3)+" d";
- $("shiftInfo").innerHTML=G.zero?"(000) has no planes.":`shift τ·d = <b>${fmt(tau*G.d,2)} Å</b> &nbsp;→&nbsp; φ = <b class="ct">${fmt(tau*360,1)}°</b>`;
+ if(document.activeElement!==$("psr"))$("psr").value=S.psi;
+ $("psr").disabled=G.zero;$("psnap").disabled=G.zero;$("pszero").disabled=G.zero;$("sweep").disabled=G.zero;
+ $("psv").innerHTML=G.zero?"–":`ψ = <b>${fmt(S.psi,3)}</b> d = <b>${fmt(S.psi*360,1)}°</b>`+(Math.abs(angMis(R))<MATCH&&R.F>1e-9?` <b style="color:var(--real)">✓</b>`:"");
+ $("shiftInfo").innerHTML=G.zero?"(000) has no planes.":`Atom ${S.active+1} sits <b>t = ${fmt(e.t)}</b> plane spacings from the origin.`;
  $("terms").innerHTML=`<span class="cx">h·x = ${fmt(S.h*e.x)}</span> + <span class="cy">k·y = ${fmt(S.k*e.y)}</span> + <span class="cz">l·z = ${fmt(S.l*e.z)}</span> = <b class="cp"><i>t</i> = ${fmt(e.t)}</b>`;
 }
 
@@ -693,6 +708,11 @@ function phaseBar(R,G){
   S.sym==="inv"?`The inversion twin has phase −φ, so the imaginary parts cancel and <i>F</i> is a real number: α can only be <b>0°</b> (<i>A</i> &gt; 0) or <b>180°</b> (<i>A</i> &lt; 0). Details in the “Why 0° or 180°?” tab.`:
   R.items.length===1?`One atom, so the reflection's phase <b>is</b> the atom's phase: α = φ = 360° × <i>t</i> = 360° × <span class="cp">${fmt(e.t)}</span>. It is the fraction of a plane spacing by which the atom sits above the origin plane, expressed as an angle.`:
   `α is the direction of the <b>sum</b> of all ${R.items.length} arrows: α = atan2(<span class="ci">${fmt(R.B)}</span>, <span class="cr">${fmt(R.A)}</span>). Each arrow's own angle is φ<sub><i>j</i></sub> = 360° × <i>t<sub>j</sub></i>.`;
+ if(!zeroF&&!G.zero){
+  const am=angMis(R);
+  $("pbSub").innerHTML+=Math.abs(am)<MATCH?`<br><b style="color:var(--real)">✓ Your plane shift ψ = ${fmt(S.psi*360,1)}° makes the shifted planes coincide with the atom, so ψ = α.</b>`:
+   `<br><span class="cm"><b>Your turn:</b> shift the planes (right-hand panels) until one passes through the atom. The shift needed is α. Now ψ = ${fmt(S.psi*360,1)}°, off by ${fmt(am*360,1)}°.</span>`;
+ }
  $("pbF").textContent=fmt(R.F,3);$("pbI").innerHTML="intensity ∝ |<i>F</i>|² = "+fmt(R.F*R.F,2);
  let q,qs;
  if(zeroF){q="–";qs="no direction"}
@@ -714,10 +734,10 @@ function readouts(R,G){
  $("hklT").textContent=`${S.h} ${S.k} ${S.l}`.replace(/-/g,"−");
  const tau=frac(e.t);
  $("ro3").innerHTML=G.zero?`All atoms are “on” every plane, so <i>F</i>(000) = Σ<i>f</i> = <b>${fmt(R.A,1)}</b>.`:
-  `Dashed plane = the plane through the atom (t = <b>${fmt(e.t)}</b>). It sits <b>${fmt(tau)}</b> of the way up from plane ${Math.floor(e.t)} to plane ${Math.floor(e.t)+1}, i.e. <b>${fmt(tau*G.d,3)} Å</b> above the plane below.`;
- $("ro2").innerHTML=`Atom ${S.active+1}: <b class="cr">A = ${fmt(e.a)}</b> &nbsp; <b class="ci">B = ${fmt(e.b)}</b> &nbsp; φ = <b>${fmt(nrm360(deg(e.ph)),1)}°</b>`+
+  `The atom is fixed at <i>t</i> = <b>${fmt(e.t)}</b>, i.e. ${fmt(tau)} of the way from plane ${Math.floor(e.t)} to plane ${Math.floor(e.t)+1} of the <b style="color:var(--plane)">origin stack</b>. Your <b style="color:var(--accent)">shifted stack</b> (ψ = ${fmt(S.psi)} <i>d</i>) has its nearest plane ${Math.abs(misfit(R))<MATCH?"<b style=\"color:var(--real)\">exactly through the atom ✓</b>":`<b style="color:var(--imag)">${fmt(Math.abs(misfit(R))*G.d,3)} Å</b> from it`}.`;
+ $("ro2").innerHTML=`Atom ${S.active+1} (fixed): <b class="cr">A = ${fmt(e.a)}</b> &nbsp; <b class="ci">B = ${fmt(e.b)}</b> &nbsp; φ = <b>${fmt(nrm360(deg(e.ph)),1)}°</b>. Your axis ψ = <b style="color:var(--accent)">${fmt(S.psi*360,1)}°</b>: the arrow's shadow on it is <i>f</i> cos(φ − ψ) = <b style="color:var(--accent)">${fmt(e.f*Math.cos(e.ph-S.psi*TAU))}</b> (largest when ψ = φ).`+
   (R.items.length>1?`<br>Total: <b class="cr">A = ${fmt(R.A)}</b> &nbsp; <b class="ci">B = ${fmt(R.B)}</b> &nbsp; |<i>F</i>| = <b class="ct">${fmt(R.F)}</b>`:"");
- $("ro1").innerHTML=G.zero?"Flat wave: nothing varies.":`<b style="color:var(--plane)">Blue dotted lines</b> = origin planes (<i>t</i> = whole numbers). <b style="color:var(--accent)">Dashed lines</b> = the same planes shifted so one passes through the atom: shift = ${fmt(tau)} <i>d</i> = ${fmt(tau*G.d,2)} Å, so φ = ${fmt(tau)} × 360° = <b class="ct">${fmt(tau*360,1)}°</b>.<br>Wave height at the atom: <b class="cr">cos φ = ${fmt(Math.cos(e.ph))}</b> · <b class="ci">sin φ = ${fmt(Math.sin(e.ph))}</b>. Contribution = <i>f</i> × these.`+(R.F>1e-9?` The violet wave (the reflection's own density wave) has crests at <i>t</i> = α/360° = <b class="ct">${fmt(frac(R.alpha/TAU))}</b> (+ whole planes)${R.items.length===1?", exactly where this atom sits":""}.`:"");
+ $("ro1").innerHTML=G.zero?"Flat wave: nothing varies.":`<b style="color:var(--plane)">Blue dotted lines</b> = origin planes (<i>t</i> = whole numbers). <b style="color:var(--accent)">Dashed lines</b> = the same planes after <b>you</b> shifted them by ψ = ${fmt(S.psi)} <i>d</i> (${fmt(S.psi*G.d,2)} Å). The squares are the atoms, which stay where "Place the atom" put them.<br>Height of the trial wave at the atom: cos 2π(<i>t</i> − ψ) = <b class="ct">${fmt(Math.cos(TAU*misfit(R)))}</b> (1 when a plane passes through the atom). `+(Math.abs(angMis(R))<MATCH&&R.F>1e-9?`<b style="color:var(--real)">Matched: ψ = ${fmt(S.psi*360,1)}° = the phase.</b>`:`Slide ψ until the atom sits on a dashed line.`);
 }
 
 /* ---------- explanation tabs ---------- */
@@ -736,15 +756,15 @@ function geoHTML(R,G){
  <div class="step"><h3><span class="n">1</span>The reflection is a stack of planes</h3>
   <p>The Miller indices (${hk}) describe a family of equally spaced parallel planes that fill the crystal. Within one cell they ${cuts}.</p>
   <p>Their spacing is <b class="cp"><i>d</i> = ${fmt(G.d,3)} Å</b>${isNaN(G.theta)?" (too small to diffract Cu Kα)":`, which Cu Kα (λ = 1.5406 Å) would reflect at 2θ = ${fmt(2*deg(G.theta),2)}°`}. All the planes you see in the cell, and their marked points on the black normal, are exactly <i>d</i> apart.</p></div>
- <div class="step"><h3><span class="n">2</span>How far are the atom's planes shifted off the origin?</h3>
-  <p>Draw the same stack of planes so that one passes through the atom (dashed). It is the origin stack <b>shifted</b> along the normal. The shift, counted in plane spacings, is <b class="cp"><i>t</i> = <i>hx</i>+<i>ky</i>+<i>lz</i> = ${fmt(e.t)}</b>. Walking from the origin to the atom along <i>a</i>, then <i>b</i>, then <i>c</i> crosses <span class="cx">${fmt(S.h*e.x)}</span> + <span class="cy">${fmt(S.k*e.y)}</span> + <span class="cz">${fmt(S.l*e.z)}</span> planes in the three legs, the same total as the perpendicular distance to the atom's plane measured in units of <i>d</i> (see the walk in the cell and the plane-counting tape below).</p>
+ <div class="step"><h3><span class="n">2</span>Shift the planes until they hit the atom</h3>
+  <p>The atom stays where you placed it. Take the reflection's stack of planes and <b>slide it along the normal</b> (the ψ control on the right) until one plane passes through the atom. The distance you had to slide, counted in plane spacings, is <b class="cp"><i>t</i> = <i>hx</i>+<i>ky</i>+<i>lz</i> = ${fmt(e.t)}</b> (only its fractional part, because the stack repeats). So the shift <b>is</b> the phase: ψ = 2π<i>t</i>. Walking from the origin to the atom along <i>a</i>, then <i>b</i>, then <i>c</i> crosses <span class="cx">${fmt(S.h*e.x)}</span> + <span class="cy">${fmt(S.k*e.y)}</span> + <span class="cz">${fmt(S.l*e.z)}</span> planes in the three legs, the same total as the perpendicular distance to the atom's plane measured in units of <i>d</i> (see the walk in the cell and the plane-counting tape below).</p>
   <p>Only the fractional part <b>${fmt(tau)}</b> matters, because the crystal repeats every whole plane. The atom is ${fmt(tau*100,1)}% of the way from one plane to the next, ${fmt(tau*G.d,3)} Å above the plane below it. <i>Every</i> atom on the dashed plane (equal <i>t</i>) behaves identically.</p></div>
  <div class="step"><h3><span class="n">3</span>A shift of the planes is a phase lag</h3>
   <p>For the Bragg angle, rays reflected from neighbouring planes differ in path by exactly one wavelength λ, so they reinforce. An atom a fraction ${fmt(tau)} of the way up lies off a plane, so its ray lags the on-plane ray by a path of ${fmt(tau)}λ.</p>
   <p>One wavelength of lag = one full turn = 360°, so the phase lag is <b>φ = ${fmt(tau)} × 360° = ${fmt(ph,1)}°</b>.</p></div>
  <div class="step"><h3><span class="n">4</span>The lag is the arrow's angle</h3>
   <p>Draw the atom's wave as an arrow of length <i>f</i> (its scattering power) at angle φ from the real axis. The shadow on the real axis is its in-phase part <span class="cr">A = <i>f</i> cos φ = ${fmt(e.a)}</span>; the shadow on the imaginary axis is <span class="ci">B = <i>f</i> sin φ = ${fmt(e.b)}</span>.</p>
-  <p>That angle is the <b class="ct">phase α of the reflection</b>${R.items.length>1?" once all arrows are added":" (one atom: α = φ)"}. In the wave view the violet curve cos(2π<i>t</i> − α) has its crests at <i>t</i> = α/360° (+ whole planes): the reflection's density wave piles up exactly where the phase says the atoms are.</p>
+  <p>That angle is the <b class="ct">phase α of the reflection</b>${R.items.length>1?" once all arrows are added":" (one atom: α = φ)"}. In the wave view the violet trial wave cos 2π(<i>t</i> − ψ) has its crests on the shifted planes. When you tune ψ = α the crests sit on the atom: the reflection's density wave piles up exactly where the atoms are. That is what “the phase” means.</p>
   <p>This atom is ${describeCos(Math.cos(e.ph))}</p></div>
  </div>
  <div class="verdict">${R.items.length>1?`<b>Many atoms, many arrows.</b> The structure factor is the arrows laid head to tail; the violet arrow from the origin to the end of the chain is <i>F</i>. Its length |<i>F</i>| = ${fmt(R.F)} controls the intensity <i>I</i> ∝ |<i>F</i>|² = ${fmt(R.F*R.F)}.${R.F<1e-6?" Here they cancel exactly.":""}`:`<b>Take-away:</b> an atom's whole contribution to reflection (${hk}) is one arrow of length <i>f</i> pointing at angle 360° × (<i>hx</i>+<i>ky</i>+<i>lz</i>). Slide <i>x</i>, <i>y</i> or <i>z</i> (or press Sweep) and watch it turn once each time the atom moves one plane spacing.`}</div>`;
@@ -855,13 +875,13 @@ const EXPS=[
   cap:"The atom at <b>r</b> and its inversion partner at −<b>r</b> have opposite phases +φ and −φ, so their arrows are mirror images across the real axis. B cancels, A doubles to 2<i>f</i> cos φ. All centrosymmetric structures have real structure factors: the <b>reflection's phase α can only be 0° or 180°</b> (watch the phase dial snap to one of them for every <i>hkl</i> you try). The <b>“Why 0° or 180°?”</b> tab below explains it step by step with live numbers."},
  {t:"Sweep through a full turn",s:"one plane spacing = one rotation",
   set(){hk(1,1,1);at([{el:"N",x:.2,y:.1,z:.15}]);S.sym="P";S.sweep=true},
-  cap:"The atom is now gliding along the plane normal, i.e. the dashed (shifted) planes are sliding past the fixed origin planes. Each time the shift reaches one plane spacing <i>d</i> the arrow completes exactly one turn. The cosine and sine markers trace the two projected shadows of the rotating arrow. Press ‖ Stop to pause."},
+  cap:"The atom is fixed; the dashed stack is sliding along the normal. Each time the shift ψ reaches one plane spacing <i>d</i> the trial axis in the complex plane completes one turn. Each time a dashed plane sweeps over the atom the trial wave peaks (shadow <i>f</i> cos(φ−ψ) = <i>f</i>) and, at that moment, ψ equals the phase. Press ‖ Stop to pause, or ‘Snap to the answer’."},
  {t:"Which of x, y, z matter?",s:"index 0 ⇒ that coordinate drops out",
   set(){hk(2,0,1);at([{el:"C",x:.2,y:.7,z:.35}]);S.sym="P"},
-  cap:"For (201) <i>k</i> = 0, so the planes run parallel to <i>b</i>. Drag <i>y</i> anywhere: the phase does not move, and the y-handle on the tape is greyed out. Only <i>x</i> (2×0.2 = 0.4 planes) and <i>z</i> (1×0.35) count, t = 0.75, φ = 270°. Now drag the x or z handle on the tape and watch the clock, the planes and the arrow follow."},
+  cap:"For (201) <i>k</i> = 0, so the planes run parallel to <i>b</i>. Move the <i>y</i> slider on the left anywhere: the atom moves inside its plane, nothing changes, and the tape row for <i>k</i>·<i>y</i> says “no effect”. Only <i>x</i> (2×0.2 = 0.4 planes) and <i>z</i> (1×0.35) count: t = 0.75, φ = 270°. Now move <i>x</i> or <i>z</i> and, on the right, slide ψ to find the new phase."},
 ];
 function hk(h,k,l){S.h=h;S.k=k;S.l=l}
-function at(list){S.atoms=list.map(a=>({el:a.el,f:ELEMENTS[a.el],x:a.x,y:a.y,z:a.z}));S.active=0;S.sweep=false}
+function at(list){S.atoms=list.map(a=>({el:a.el,f:ELEMENTS[a.el],x:a.x,y:a.y,z:a.z}));S.active=0;S.sweep=false;S.psi=0}
 
 /* ---------- controls ---------- */
 function buildControls(){
@@ -893,7 +913,9 @@ function buildControls(){
  $("spd").addEventListener("input",e=>S.speed=parseFloat(e.target.value));
  $("sweep").addEventListener("click",()=>{S.sweep=!S.sweep;changed()});
  $("shPlanes").addEventListener("change",e=>{S.showPlanes=e.target.checked;invalidate()});
- $("tr").addEventListener("input",e=>{const cur=frac(calc().items[activeIdx()].t);moveAlongNormal(parseFloat(e.target.value)-cur);S.sweep=false;changed(true)});
+ $("psr").addEventListener("input",e=>{setPsi(parseFloat(e.target.value));S.sweep=false;changed(true)});
+ $("psnap").addEventListener("click",()=>{setPsi(calc().alpha/TAU);S.sweep=false;changed()});
+ $("pszero").addEventListener("click",()=>{setPsi(0);S.sweep=false;changed()});
  $("shShift").addEventListener("change",e=>{S.showShift=e.target.checked;invalidate()});
  $("shWalk").addEventListener("change",e=>{S.showWalk=e.target.checked;invalidate()});
  $("shNormal").addEventListener("change",e=>{S.showNormal=e.target.checked;invalidate()});
@@ -936,7 +958,7 @@ function syncControls(skipTyping){
  set("el",a.el);set("fv",a.f);set("sym",S.sym);
  ["a","b","c"].forEach(n=>{set(n+"r",S[n]);$(n+"v").textContent=S[n].toFixed(1)+" Å"});
  syncShift();
- $("sweep").textContent=S.sweep?"‖ Stop sweeping":"▶ Sweep atom along the plane normal";
+ $("sweep").textContent=S.sweep?"‖ Stop":"▶ Slide planes";
  const g=geom();
  $("gkv").innerHTML=g.zero?"<span>d</span><span>—</span>":`<span>spacing <i>d</i></span><span>${fmt(g.d,3)} Å</span><span>2θ (Cu Kα)</span><span>${isNaN(g.theta)?"not reachable":fmt(2*deg(g.theta),2)+"°"}</span><span>planes per cell</span><span>${Math.abs(S.h)+Math.abs(S.k)+Math.abs(S.l)>0?"|h|·|k|·|l| cuts: "+Math.abs(S.h)+", "+Math.abs(S.k)+", "+Math.abs(S.l):""}</span>`;
 }
@@ -955,14 +977,10 @@ function render(now){
 }
 let lastT=0;
 (function sweepLoop(t){
- if(S.sweep){const dt=Math.min(.05,(t-lastT)/1000||0);moveAlongNormal(S.speed*dt);syncControlsLite()}
+ if(S.sweep){const dt=Math.min(.05,(t-lastT)/1000||0);setPsi(S.psi+S.speed*dt);syncControlsLite()}
  lastT=t;requestAnimationFrame(sweepLoop);
 })(0);
-function syncControlsLite(){
- const a=S.atoms[S.active];
- ["x","y","z"].forEach(n=>{if(document.activeElement!==$(n+"r")){$(n+"r").value=a[n];$(n+"n").value=a[n].toFixed(3)}});
- syncShift();
-}
+function syncControlsLite(){syncShift()}
 
 /* ---------- pointer interaction ---------- */
 function bindPointers(){
@@ -976,11 +994,10 @@ function bindPointers(){
  // Argand
  const c2=$("cv2");let d2=false;
  const argMove=e=>{
-  if(!AG.start)return;const r=c2.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top;
-  const R=calc(),cur=R.items[activeIdx()].ph;
-  const tgt=Math.atan2(-(my-AG.start.sy),mx-AG.start.sx);
-  let d=tgt-cur;d=Math.atan2(Math.sin(d),Math.cos(d));
-  moveAlongNormal(d/TAU);syncControls();invalidate();
+  if(S.h===0&&S.k===0&&S.l===0)return;
+  const r=c2.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top;
+  setPsi(Math.atan2(-(my-AG.cy),mx-AG.cx)/TAU);   /* moves the trial axis only; atoms are untouched */
+  syncShift();invalidate();
  };
  c2.addEventListener("pointerdown",e=>{d2=true;S.sweep=false;c2.setPointerCapture(e.pointerId);argMove(e);syncControls()});
  c2.addEventListener("pointermove",e=>{if(d2)argMove(e)});
@@ -991,30 +1008,13 @@ function bindPointers(){
   if(S.h===0&&S.k===0&&S.l===0)return;
   const r=c1.getBoundingClientRect(),mx=e.clientX-r.left;
   const tm=WV.lo+(mx-WV.m.l)/(WV.W-WV.m.l-WV.m.r)*(WV.hi-WV.lo);
-  const cur=calc().items[activeIdx()].t;let d=tm-cur;d-=Math.round(d);
-  moveAlongNormal(d);syncControls();invalidate();
+  setPsi(tm);   /* a shifted plane follows the cursor; atoms are untouched */
+  syncShift();invalidate();
  };
  c1.addEventListener("pointerdown",e=>{d1=true;S.sweep=false;$("cv1w").classList.add("drag");c1.setPointerCapture(e.pointerId);wMove(e);syncControls()});
  c1.addEventListener("pointermove",e=>{if(d1)wMove(e)});
  const up=()=>{d1=false;$("cv1w").classList.remove("drag")};
  c1.addEventListener("pointerup",up);c1.addEventListener("pointercancel",up);
- // phase tape: drag the handle of each leg
- const ct=$("cvt");let dt=-1;
- const tapeMove=e=>{
-  if(dt<0)return;const r=ct.getBoundingClientRect(),mx=e.clientX-r.left;
-  const tm=TP.lo+(mx-TP.m.l)/(TP.W-TP.m.l-TP.m.r)*(TP.hi-TP.lo),c=coefs()[dt];
-  if(!c)return;
-  const v=Math.max(0,Math.min(1,Math.round((tm-TP.p[dt])/c*1000)/1000));
-  S.atoms[S.active][AXN[dt]]=v;syncControls();invalidate();
- };
- ct.addEventListener("pointerdown",e=>{
-  const r=ct.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top;let best=-1,bd=1e9;
-  TP.rows.forEach((w,i)=>{if(!coefs()[i])return;const d=Math.hypot(mx-w.hx,(my-w.y)*.6);if(d<bd){bd=d;best=i}});
-  if(best<0)return;
-  dt=best;S.sweep=false;ct.setPointerCapture(e.pointerId);tapeMove(e);
- });
- ct.addEventListener("pointermove",tapeMove);
- ct.addEventListener("pointerup",()=>dt=-1);ct.addEventListener("pointercancel",()=>dt=-1);
  new ResizeObserver(()=>invalidate()).observe(document.body);
 }
 

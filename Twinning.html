@@ -1,0 +1,931 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Crystal twinning</title>
+<style>
+:root{--bg:#f1f5fa;--panel:#ffffff;--panel2:#e6eef8;--fg:#13203a;--mut:#41526b;--acc:#1457b8;--acc2:#b4500a;--ok:#13703a;--bad:#b3261e;--line:#bccadd;--grid:#d9e3ef;--hdr:#0f4a96;--hdr2:#0b7a8f;--c3:#6b3fc4;--c4:#12803f;--c5:#c2185b;--okbg:#e2f5e9;--badbg:#fbe6e4;--tipbg:#e8f1fd}
+:root[data-theme=dark]{--bg:#0e131a;--panel:#17202b;--panel2:#212d3c;--fg:#e9eff7;--mut:#adbdd1;--acc:#62b4ff;--acc2:#ffb561;--ok:#79d99a;--bad:#ff9a96;--line:#33445a;--grid:#273445;--hdr:#0c2b57;--hdr2:#0b4a58;--c3:#b99bff;--c4:#6fd69a;--c5:#ff8fb3;--okbg:#14301f;--badbg:#3a1a1a;--tipbg:#172a42}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 system-ui,"Segoe UI",sans-serif}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;padding:10px 18px;background:var(--hdr);color:#fff;min-height:52px}
+header h1{margin:0;font-size:20px;font-weight:600}
+header h1 span{color:#a9d6ff}
+.ver{font-size:12px;opacity:.9;margin-left:8px;font-weight:400}
+.hdr-r{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+header button{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.55)}
+header button:hover{background:rgba(255,255,255,.18);border-color:#fff}
+.pill{background:rgba(255,255,255,.16);padding:3px 11px;border-radius:99px;font-size:13px}
+button,select,input{font:inherit;color:inherit}
+button{background:transparent;border:1px solid var(--line);border-radius:7px;padding:5px 12px;cursor:pointer;color:var(--fg)}
+button:hover{border-color:var(--acc);color:var(--acc)}
+button:disabled{opacity:.55;cursor:default}
+button.on{border-color:var(--acc);color:var(--acc);font-weight:600}
+select{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:4px 6px;color:var(--fg)}
+.shell{display:grid;grid-template-columns:272px minmax(0,1fr);min-height:calc(100vh - 52px)}
+#side{background:var(--panel);border-right:1px solid var(--line);padding:14px 10px;position:sticky;top:0;align-self:start;height:calc(100vh - 52px);overflow:auto}
+#side button.nv{display:flex;gap:10px;width:100%;text-align:left;align-items:flex-start;border:1px solid transparent;border-radius:9px;padding:8px 10px;margin:2px 0;color:var(--fg)}
+#side button.nv:hover{background:var(--panel2)}
+#side button.nv.on{background:var(--panel2);border-color:var(--acc)}
+.num{flex:none;width:26px;height:26px;border-radius:50%;border:2px solid var(--acc);color:var(--acc);display:grid;place-items:center;font-weight:700;font-size:13px;margin-top:1px}
+.nv.done .num{background:var(--ok);border-color:var(--ok);color:#fff}
+.nv b{display:block;font-weight:600;line-height:1.25}
+.nv small{color:var(--mut);display:block;line-height:1.3}
+main{padding:18px 24px 60px;max-width:1200px;width:100%;margin:0 auto;min-width:0}
+@media(max-width:900px){.shell{grid-template-columns:1fr}#side{position:static;height:auto;display:flex;overflow-x:auto;border-right:none;border-bottom:1px solid var(--line)}#side button.nv{min-width:190px}main{padding:14px 12px 50px}}
+main h2{margin:0 0 2px;font-size:26px}
+.kicker{color:var(--acc);font-weight:700;font-size:14px}
+.prose,.lab,.quiz{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 22px;margin:14px 0}
+.prose p{margin:.6em 0}.prose ul{margin:.4em 0;padding-left:1.3em}.prose li{margin:.25em 0}
+.prose h3,.lab h3,.quiz h3{margin:0 0 8px;font-size:18px;color:var(--acc)}
+.lab>p.lead{margin:.2em 0 .8em;color:var(--mut)}
+.eq{background:var(--panel2);border-radius:8px;padding:9px 14px;margin:10px 0;text-align:center;font:italic 17px/1.6 "Cambria Math",Cambria,Georgia,serif;overflow-x:auto}
+.eq span.n{font-style:normal}
+.callout{border-left:4px solid var(--acc);background:var(--tipbg);padding:9px 14px;border-radius:0 8px 8px 0;margin:12px 0}
+.callout.warn{border-color:var(--acc2)}
+.callout b.t{display:block;margin-bottom:2px}
+.labgrid{display:grid;grid-template-columns:300px minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:900px){.labgrid{grid-template-columns:1fr}}
+.side{min-width:0}
+.ctl{margin:7px 0}
+.ctl label{display:flex;justify-content:space-between;gap:8px;color:var(--mut);font-size:13px}
+.ctl label b{color:var(--fg);font-weight:600}
+.ctl input[type=range]{width:100%;accent-color:var(--acc);margin:2px 0}
+.ctl select{width:100%}
+.cv{width:100%;display:block;background:var(--panel);border:1px solid var(--line);border-radius:10px;touch-action:none}
+.plots{display:flex;flex-direction:column;gap:10px;min-width:0}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.four{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+@media(max-width:700px){.two,.three,.four{grid-template-columns:1fr 1fr}}
+.cap{font-size:13px;color:var(--mut);margin:0 0 3px;text-align:center}
+.cap b{color:var(--fg)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+.chk{display:flex;gap:6px;align-items:center;margin:6px 0;font-size:14px;cursor:pointer}
+.read{background:var(--panel2);border-radius:8px;padding:8px 12px;font-size:14px;margin:6px 0}
+.read b{color:var(--acc2)}
+.sub{color:var(--mut);font-size:13px}
+.hr{border:none;border-top:1px solid var(--line);margin:12px 0}
+.q{border-top:1px solid var(--line);padding:13px 0}
+.q:first-of-type{border-top:none}
+.qt{font-weight:600;margin-bottom:8px}
+.opts{display:grid;gap:6px}
+.opt{text-align:left;padding:8px 12px;background:var(--panel);line-height:1.4}
+.opt.ok{background:var(--okbg);border-color:var(--ok);color:var(--fg)}
+.opt.bad{background:var(--badbg);border-color:var(--bad);color:var(--fg);opacity:.85}
+.fb{margin-top:8px;font-size:14px}
+.fb.ok,.fb.bad{padding:8px 12px;border-radius:8px}
+.fb.ok{background:var(--okbg);border:1px solid var(--ok)}
+.fb.bad{background:var(--badbg);border:1px solid var(--bad)}
+.tag{border:1px solid var(--acc2);color:var(--acc2);border-radius:5px;padding:0 6px;font-size:12px;font-weight:700;margin-right:4px}
+.pager{display:flex;justify-content:space-between;gap:10px;margin:18px 0}
+.tbl{border-collapse:collapse;width:100%;font-size:14px}
+.tbl th,.tbl td{border-bottom:1px solid var(--line);padding:5px 8px;text-align:left;vertical-align:middle}
+.tbl th{color:var(--mut);font-weight:600}
+.tbl td.c,.tbl th.c{text-align:center}
+.sg{padding:1px 9px;min-width:30px}
+.sg.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.bar{height:10px;background:var(--panel2);border-radius:5px;overflow:hidden;border:1px solid var(--line)}
+.bar>i{display:block;height:100%;background:var(--acc)}
+.flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:10px 0}
+.flow>div{background:var(--panel2);border-radius:10px;padding:10px 12px;border:1px solid var(--line)}
+.flow b{color:var(--acc)}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:grid;place-items:center;z-index:9}
+.modal[hidden]{display:none}
+.sheet{background:var(--panel);max-width:780px;width:92%;max-height:88vh;overflow:auto;border-radius:12px;padding:18px 26px;border:1px solid var(--line)}
+.sheet h3{color:var(--acc);margin:16px 0 6px}
+.sheet dt{font-weight:600;margin-top:6px}.sheet dd{margin:0 0 0 14px;color:var(--mut)}
+sub,sup{line-height:0}
+header{background:linear-gradient(100deg,var(--hdr),var(--hdr2))}
+.prose,.lab,.quiz{box-shadow:0 1px 2px rgba(15,40,80,.06),0 4px 14px rgba(15,40,80,.05)}
+:root[data-theme=dark] .prose,:root[data-theme=dark] .lab,:root[data-theme=dark] .quiz{box-shadow:none}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:8px 0}
+.tile{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:7px 11px}
+.tile small{display:block;color:var(--mut);font-size:12px;line-height:1.2}
+.tile b{font-size:19px;color:var(--acc);font-weight:700}
+.tile.hot b{color:var(--acc2)}.tile.good b{color:var(--ok)}.tile.badt b{color:var(--bad)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:none;border-radius:0;border-right:1px solid var(--line)}.seg button:last-child{border-right:none}
+.seg button.on{background:var(--acc);color:#fff}
+.steps{counter-reset:s;padding:0;list-style:none}.steps li{counter-increment:s;position:relative;padding:4px 0 4px 38px;margin:6px 0}
+.steps li:before{content:counter(s);position:absolute;left:0;top:3px;width:26px;height:26px;border-radius:50%;background:var(--acc);color:#fff;display:grid;place-items:center;font-weight:700;font-size:13px}
+.mono{font-family:Consolas,"Cambria Math",monospace;font-size:14px}
+.mat{display:inline-grid;grid-template-columns:repeat(3,auto);gap:2px 14px;border-left:2px solid var(--fg);border-right:2px solid var(--fg);border-radius:6px;padding:2px 10px;font:15px/1.5 Consolas,monospace;text-align:right;vertical-align:middle}
+.mat i{font-style:normal}
+.sw{display:inline-block;width:11px;height:11px;border-radius:50%;vertical-align:-1px;margin-right:4px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.chips button{padding:3px 10px;font-size:13px}
+.cls{display:inline-block;padding:1px 10px;border-radius:99px;font-weight:700;font-size:13px;background:var(--acc);color:#fff}
+.cls.p{background:var(--acc2)}.cls.n{background:var(--c3)}.cls.r{background:var(--c4)}
+input[type=number]{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:3px 5px;color:var(--fg);width:72px}
+.ci{display:inline-flex;gap:5px;align-items:center;font-size:13px;color:var(--mut);margin:2px 8px 2px 0}
+.ci input.int{width:52px}
+</style>
+</head>
+<body>
+<header>
+ <h1>Crystal <span>twinning</span><span class="ver">(21:53, 05/12/2026)</span></h1>
+ <div class="hdr-r"><span id="score" class="pill"></span><button id="bGuide" type="button">Guide</button><button id="bTheme" type="button">Dark theme</button></div>
+</header>
+<div class="shell"><nav id="side"></nav><main id="main"></main></div>
+<div id="modal" class="modal" hidden><div class="sheet" id="sheet"></div></div>
+<script>
+
+'use strict';
+/* ===== core: helpers, canvases, controls, quiz engine, navigation ===== */
+const LESSONS=[];
+const TAU=Math.PI*2, DEG=Math.PI/180;
+const $=(s,r)=>(r||document).querySelector(s);
+function el(tag,cls,html,parent){const e=document.createElement(tag);if(cls)e.className=cls;if(html!=null)e.innerHTML=html;if(parent)parent.appendChild(e);return e;}
+function mulberry(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function hashStr(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return h>>>0;}
+const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v);}catch(e){return d;}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}};
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const mod1=x=>x-Math.floor(x);
+const wrapDeg=d=>((d%360)+360)%360;
+
+/* ---------- palette & canvases ---------- */
+let _pal=null;
+function pal(){if(_pal)return _pal;const g=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  _pal={bg:g('--panel'),bg2:g('--panel2'),fg:g('--fg'),mut:g('--mut'),acc:g('--acc'),acc2:g('--acc2'),ok:g('--ok'),bad:g('--bad'),grid:g('--grid'),line:g('--line'),c3:g('--c3'),c4:g('--c4'),c5:g('--c5')};return _pal;}
+let CVS=[];
+function makeCanvas(parent,height,draw){
+  const c=document.createElement('canvas');c.className='cv';c.style.height=height+'px';parent.appendChild(c);
+  const o={c,draw,w:0,h:height,redraw(){
+    const r=c.getBoundingClientRect();if(r.width<5)return;const w=Math.round(r.width),h=height,d=window.devicePixelRatio||1;
+    if(c.width!==Math.round(w*d)||c.height!==Math.round(h*d)){c.width=Math.round(w*d);c.height=Math.round(h*d);}
+    const x=c.getContext('2d');x.setTransform(d,0,0,d,0,0);x.clearRect(0,0,w,h);o.w=w;x.save();try{draw(x,w,h,pal(),o);}finally{x.restore();}}};
+  o.ro=new ResizeObserver(()=>o.redraw());o.ro.observe(c);CVS.push(o);o.redraw();return o;}
+function clearCanvases(){CVS.forEach(o=>o.ro.disconnect());CVS=[];}
+function redrawAll(){CVS.forEach(o=>o.redraw());}
+function txt(c,s,x,y,col,al,font){c.fillStyle=col;c.textAlign=al||'left';c.font=font||'13px system-ui,"Segoe UI",sans-serif';c.textBaseline='alphabetic';c.fillText(s,x,y);}
+function dragCanvas(c,down,move,up){let on=false;
+  const pos=e=>{const r=c.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top];};
+  c.addEventListener('pointerdown',e=>{const p=pos(e);if(down(p[0],p[1],e)!==false){on=true;c.setPointerCapture(e.pointerId);e.preventDefault();}});
+  c.addEventListener('pointermove',e=>{const p=pos(e);if(on)move(p[0],p[1],e);else if(up&&up.hover)up.hover(p[0],p[1]);});
+  const end=e=>{if(on){on=false;if(typeof up==='function')up();}};c.addEventListener('pointerup',end);c.addEventListener('pointercancel',end);}
+
+/* ---------- controls ---------- */
+function slider(parent,o){
+  const d=el('div','ctl',null,parent);const lab=el('label',null,'<span>'+o.label+'</span><b></b>',d);const out=lab.querySelector('b');
+  const inp=el('input',null,null,d);inp.type='range';inp.min=o.min;inp.max=o.max;inp.step=o.step||1;inp.value=o.value;
+  const fmt=o.fmt||(v=>v);const show=()=>{out.innerHTML=fmt(+inp.value);};show();
+  inp.addEventListener('input',()=>{show();if(o.on)o.on(+inp.value);});
+  return{el:d,inp,get:()=>+inp.value,set(v,quiet){inp.value=v;show();if(!quiet&&o.on)o.on(+inp.value);},show(b){d.style.display=b?'':'none';}};}
+function button(parent,text,fn,cls){const b=el('button',cls||'',text,parent);b.type='button';b.addEventListener('click',fn);return b;}
+function checkbox(parent,text,val,fn){const l=el('label','chk',null,parent);const i=el('input',null,null,l);i.type='checkbox';i.checked=!!val;el('span',null,text,l);i.addEventListener('change',()=>fn(i.checked));return{el:l,inp:i,get:()=>i.checked,set(v){i.checked=v;}};}
+function select(parent,label,opts,val,fn){const d=el('div','ctl',null,parent);el('label',null,'<span>'+label+'</span>',d);const s=el('select',null,null,d);opts.forEach(o=>{const e=el('option',null,o[1],s);e.value=o[0];});s.value=val;s.addEventListener('change',()=>fn(s.value));return{el:d,sel:s,get:()=>s.value,set(v){s.value=v;}};}
+
+function fmtN(v,d){return(+v).toFixed(d==null?2:d);}
+function gauss(r){let u=0,v=0;while(!u)u=r();v=r();return Math.sqrt(-2*Math.log(u))*Math.cos(TAU*v);}
+function niceTicks(a,b,n){if(!(b>a)){b=a+1;}const raw=(b-a)/(n||5),p=Math.pow(10,Math.floor(Math.log10(raw))),f=raw/p,s=(f<1.5?1:f<3?2:f<7?5:10)*p,o=[];
+  for(let v=Math.ceil(a/s-1e-9)*s,i=0;v<=b+s*1e-9&&i<200;v+=s,i++)o.push(Math.abs(v)<s*1e-9?0:+v.toPrecision(12));return o;}
+/* axes frame: returns mappers. o={x0,x1,y0,y1,xl,yl,ylog,L,R,T,B,xf,yf} */
+function frame(c,w,h,P,o){
+  const L=o.L||54,R=o.R||14,T=o.T||12,B=o.B||38,pw=w-L-R,ph=h-T-B;let y0=o.y0,y1=o.y1,x0=o.x0,x1=o.x1;
+  if(!(y1>y0)){y1=y0+1;}if(!(x1>x0)){x1=x0+1;}
+  const X=v=>L+(v-x0)/(x1-x0)*pw,Y=v=>T+ph-(v-y0)/(y1-y0)*ph;
+  c.lineWidth=1;c.strokeStyle=P.grid;c.fillStyle=P.mut;c.font='12px system-ui,sans-serif';
+  const xt=o.xticks||niceTicks(x0,x1,Math.max(3,Math.floor(pw/90))),yt=o.yticks||niceTicks(y0,y1,Math.max(3,Math.floor(ph/50)));
+  c.beginPath();xt.forEach(v=>{c.moveTo(X(v),T);c.lineTo(X(v),T+ph);});yt.forEach(v=>{c.moveTo(L,Y(v));c.lineTo(L+pw,Y(v));});c.stroke();
+  xt.forEach(v=>txt(c,(o.xf||(q=>q))(v),X(v),T+ph+15,P.mut,'center','12px system-ui,sans-serif'));
+  yt.forEach(v=>txt(c,(o.yf||(q=>q))(v),L-6,Y(v)+4,P.mut,'right','12px system-ui,sans-serif'));
+  c.strokeStyle=P.line;c.strokeRect(L,T,pw,ph);
+  if(o.xl)txt(c,o.xl,L+pw/2,h-5,P.fg,'center','13px system-ui,sans-serif');
+  if(o.yl){c.save();c.translate(13,T+ph/2);c.rotate(-Math.PI/2);txt(c,o.yl,0,0,P.fg,'center','13px system-ui,sans-serif');c.restore();}
+  c.save();c.beginPath();c.rect(L,T,pw,ph);c.clip();
+  return{X,Y,L,T,pw,ph,end(){c.restore();}};}
+function poly(c,pts,col,lw,dash){c.beginPath();pts.forEach((p,i)=>i?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1]));c.strokeStyle=col;c.lineWidth=lw||2;c.setLineDash(dash||[]);c.stroke();c.setLineDash([]);}
+function curve(c,f,fr,x0,x1,col,lw,dash,n){const p=[];n=n||240;for(let i=0;i<=n;i++){const x=x0+(x1-x0)*i/n;p.push([fr.X(x),fr.Y(f(x))]);}poly(c,p,col,lw,dash);}
+function dot(c,x,y,r,col,stroke){c.beginPath();c.arc(x,y,r,0,TAU);c.fillStyle=col;c.fill();if(stroke){c.strokeStyle=stroke;c.lineWidth=1.5;c.stroke();}}
+function legend(c,items,x,y){c.font='12px system-ui,sans-serif';items.forEach(it=>{c.fillStyle=it[1];c.fillRect(x,y-4,16,4);txt(c,it[0],x+21,y+1,pal().mut,'left','12px system-ui,sans-serif');x+=26+c.measureText(it[0]).width+8;});}
+/* ---------- progress & quiz ---------- */
+let PROG=store.get('twProg',{});
+function qTotal(){return LESSONS.reduce((n,L)=>n+(L.quiz?L.quiz.length:0),0);}
+function lessonStat(L){const q=L.quiz||[];let done=0,first=0;q.forEach((_,i)=>{const v=PROG[L.id+'.'+i];if(v){done++;if(v===1)first++;}});return{n:q.length,done,first};}
+function mark(id,v){if(!PROG[id]||v<PROG[id])PROG[id]=v;store.set('twProg',PROG);updateSide();}
+function shuffled(arr,seed){const r=mulberry(seed),a=arr.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
+function renderQuiz(art,L){
+  const Q=L.quiz||[];if(!Q.length)return;
+  const box=el('section','quiz',null,art);el('h3',null,'Check your understanding',box);
+  el('p','sub','Answer as you go. A wrong answer costs nothing: read the feedback and try again. Your progress is saved in this browser.',box);
+  Q.forEach((q,i)=>{
+    const id=L.id+'.'+i,d=el('div','q',null,box),fb=document.createElement('div');fb.className='fb';let tries=0,done=false;
+    if(q.task){
+      el('div','qt','<span class="tag">Task</span>'+q.task,d);const row=el('div','row',null,d);d.appendChild(fb);
+      const finish=()=>{done=true;fb.className='fb ok';fb.innerHTML='<b>Done.</b> '+q.why;};
+      button(row,'Check my setting',()=>{if(done)return;tries++;const r=q.check();
+        if(r.ok){finish();mark(id,tries===1?1:2);}else{fb.className='fb bad';fb.innerHTML='<b>Not yet.</b> '+r.msg;}});
+      if(PROG[id])finish();
+    }else{
+      el('div','qt',(i+1)+'. '+q.t,d);const opts=el('div','opts',null,d);d.appendChild(fb);
+      const list=shuffled([{h:q.a,ok:true}].concat(q.w.map(h=>({h,ok:false}))),hashStr(id));
+      list.forEach(o=>{const b=el('button','opt',o.h,opts);
+        const good=()=>{done=true;b.classList.add('ok');fb.className='fb ok';fb.innerHTML='<b>Correct.</b> '+q.why;};
+        b.addEventListener('click',()=>{if(done)return;tries++;
+          if(o.ok){good();mark(id,tries===1?1:2);}
+          else{b.classList.add('bad');b.disabled=true;fb.className='fb bad';fb.innerHTML='<b>Not quite.</b> '+(q.hint||'Think about it again, and use the lab above to test your idea.');}});
+        if(PROG[id]&&o.ok)good();});
+    }
+  });
+}
+
+/* ---------- navigation ---------- */
+let cur=-1;
+function updateSide(){
+  const nav=$('#side');
+  if(!nav.children.length){LESSONS.forEach((L,i)=>{const b=el('button','nv','<span class="num">'+(i+1)+'</span><span><b>'+L.title+'</b><small>'+L.blurb+'</small></span>',nav);b.type='button';b.addEventListener('click',()=>openLesson(i));});}
+  [...nav.children].forEach((b,i)=>{const s=lessonStat(LESSONS[i]);b.classList.toggle('on',i===cur);b.classList.toggle('done',s.n>0&&s.done===s.n);});
+  let first=0,done=0;LESSONS.forEach(L=>{const s=lessonStat(L);first+=s.first;done+=s.done;});
+  $('#score').textContent='Quiz: '+done+' of '+qTotal()+' answered · '+first+' right first time';
+}
+function openLesson(i,keepScroll){
+  if(i<0||i>=LESSONS.length)return;cur=i;clearCanvases();
+  const L=LESSONS[i],main=$('#main');main.innerHTML='';
+  el('div','kicker','Lesson '+(i+1)+' of '+LESSONS.length,main);el('h2',null,L.title,main);
+  const art=el('article',null,null,main);L.build(art);renderQuiz(art,L);
+  const pg=el('div','pager',null,main);
+  const prev=button(pg,'← Previous lesson',()=>openLesson(i-1));prev.disabled=i===0;
+  const next=button(pg,i===LESSONS.length-1?'Back to the first lesson':'Next lesson →',()=>openLesson(i===LESSONS.length-1?0:i+1));
+  try{history.replaceState(null,'','#L'+(i+1));}catch(e){}
+  updateSide();if(!keepScroll)window.scrollTo(0,0);
+}
+
+function setTheme(t){document.documentElement.dataset.theme=t;store.set('twTheme',t);_pal=null;$('#bTheme').textContent=t==='dark'?'Light theme':'Dark theme';redrawAll();}
+function start(){
+  setTheme(store.get('twTheme','light'));
+  $('#bTheme').onclick=()=>setTheme(document.documentElement.dataset.theme==='dark'?'light':'dark');
+  $('#bGuide').onclick=openGuide;$('#modal').addEventListener('click',e=>{if(e.target.id==='modal')$('#modal').hidden=true;});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape')$('#modal').hidden=true;});
+  const m=/^#L(\d+)/.exec(location.hash);openLesson(m?clamp(+m[1]-1,0,LESSONS.length-1):0);
+  window.addEventListener('hashchange',()=>{const m=/^#L(\d+)/.exec(location.hash);if(m&&+m[1]-1!==cur)openLesson(+m[1]-1);});
+}
+
+/* ===== twmath: cell geometry, twin-law engine, point-group cosets ===== */
+const M3={
+  mul(a,b){const r=[[0,0,0],[0,0,0],[0,0,0]];for(let i=0;i<3;i++)for(let j=0;j<3;j++)for(let k=0;k<3;k++)r[i][j]+=a[i][k]*b[k][j];return r;},
+  mv(a,v){return[0,1,2].map(i=>a[i][0]*v[0]+a[i][1]*v[1]+a[i][2]*v[2]);},
+  T(a){return[0,1,2].map(i=>[0,1,2].map(j=>a[j][i]));},
+  det(a){return a[0][0]*(a[1][1]*a[2][2]-a[1][2]*a[2][1])-a[0][1]*(a[1][0]*a[2][2]-a[1][2]*a[2][0])+a[0][2]*(a[1][0]*a[2][1]-a[1][1]*a[2][0]);},
+  inv(a){const d=M3.det(a);if(Math.abs(d)<1e-12)return null;const c=(i,j)=>{const r=[0,1,2].filter(x=>x!==i),s=[0,1,2].filter(x=>x!==j);return((i+j)%2?-1:1)*(a[r[0]][s[0]]*a[r[1]][s[1]]-a[r[0]][s[1]]*a[r[1]][s[0]]);};
+    return[0,1,2].map(i=>[0,1,2].map(j=>c(j,i)/d));},
+  I(){return[[1,0,0],[0,1,0],[0,0,1]];},
+  neg(a){return a.map(r=>r.map(x=>-x));}
+};
+const dot3=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const nrm3=a=>Math.sqrt(dot3(a,a));
+const ang3=(a,b)=>{const n=nrm3(a)*nrm3(b);if(n<1e-12)return 0;return Math.acos(clamp(dot3(a,b)/n,-1,1))/DEG;};
+/* columns of A are a,b,c in Cartesian (a along x, b in xy plane) */
+function cellA(a,b,c,al,be,ga){
+  const ca=Math.cos(al*DEG),cb=Math.cos(be*DEG),cg=Math.cos(ga*DEG),sg=Math.sin(ga*DEG);
+  const cx=c*cb,cy=c*(ca-cb*cg)/sg,cz2=c*c-cx*cx-cy*cy,cz=Math.sqrt(Math.max(cz2,1e-9));
+  return[[a,b*cg,cx],[0,b*sg,cy],[0,0,cz]];}
+const recipB=A=>M3.T(M3.inv(A));   /* columns are a*,b*,c* (no 2pi) */
+function gcd(a,b){a=Math.abs(a);b=Math.abs(b);while(b){[a,b]=[b,a%b];}return a;}
+const lcm=(a,b)=>a/gcd(a,b)*b;
+function frac(x,q){const p=Math.round(x*q);return q===1?String(p):(p===0?'0':(gcd(p,q)===q?String(p/q):(p/gcd(p,q))+'/'+(q/gcd(p,q))));}
+/* centring: reflection condition on (h,k,l) */
+const CENT={P:{n:'P (primitive)',f:()=>true,m:1},I:{n:'I (body-centred)',f:(h,k,l)=>((h+k+l)%2+2)%2===0,m:2},C:{n:'C (C-centred)',f:(h,k,l)=>((h+k)%2+2)%2===0,m:2},
+  F:{n:'F (all-face)',f:(h,k,l)=>((h+k)%2+2)%2===0&&((h+l)%2+2)%2===0,m:2},R:{n:'R (obverse, hex. axes)',f:(h,k,l)=>(((-h+k+l)%3)+3)%3===0,m:3}};
+/* rotation matrix (Cartesian) for a twin element
+   op={t:'2'|'m'|'i', k:'dir'|'rec', v:[u,v,w]}  '2': 2-fold axis; 'm': mirror whose normal is v; 'i': inversion */
+function opR(A,B,op){
+  if(op.t==='i')return M3.neg(M3.I());
+  const n0=M3.mv(op.k==='rec'?B:A,op.v),L=nrm3(n0);if(L<1e-9)return null;const n=n0.map(x=>x/L);
+  const nn=[0,1,2].map(i=>[0,1,2].map(j=>n[i]*n[j]));
+  return op.t==='2'?nn.map((r,i)=>r.map((x,j)=>2*x-(i===j?1:0))):nn.map((r,i)=>r.map((x,j)=>(i===j?1:0)-2*x));}
+/* full analysis of a twin law for a cell */
+function analyse(cell,op,cen){
+  const A=cellA(...cell),B=recipB(A),R=opR(A,B,op);if(!R)return null;
+  const M=M3.mul(M3.T(A),M3.mul(R,B));                 /* hkl(domain 2) -> position in domain-1 hkl */
+  const out={A,B,R,M,cen};
+  /* nearest simple rational matrix */
+  const Q=[1,2,3,4],tolq=q=>q===1?0.15:0.06;let Mr=[[0,0,0],[0,0,0],[0,0,0]],ok=true,den=1;
+  for(let i=0;i<3;i++)for(let j=0;j<3;j++){let best=null;for(const q of Q){const p=Math.round(M[i][j]*q);if(Math.abs(M[i][j]-p/q)<tolq(q)){best={p,q};break;}}
+    if(!best){ok=false;best={p:Math.round(M[i][j]),q:1};}Mr[i][j]=best.p/best.q;den=lcm(den,best.q);}
+  out.Mr=Mr;out.ratOK=ok;
+  const dr=M3.det(Mr);const Mi=Math.abs(Math.abs(dr)-1)<1e-9?M3.inv(Mr):null;
+  out.exactInt=M.every(r=>r.every(x=>Math.abs(x-Math.round(x))<1e-6));
+  out.exactRat=M.every((r,i)=>r.every((x,j)=>Math.abs(x-Mr[i][j])<1e-6));
+  /* obliquity: worst angle between nominal and true position of coincident small-index spots */
+  let om=0,nco=0;
+  if(Mi){for(let h=-6;h<=6;h++)for(let k=-6;k<=6;k++)for(let l=-6;l<=6;l++){if(!h&&!k&&!l)continue;const hv=[h,k,l];if(!cen.f(h,k,l))continue;
+      const hp=M3.mv(Mr,hv);if(hp.some(x=>Math.abs(x-Math.round(x))>1e-6))continue;if(!cen.f(Math.round(hp[0]),Math.round(hp[1]),Math.round(hp[2])))continue;
+      nco++;om=Math.max(om,ang3(M3.mv(B,hp),M3.mv(R,M3.mv(B,hv))));}}
+  if(Mi&&!nco)om=999;out.omega=om;
+  /* twin index from reticular coincidence */
+  let n=null;
+  const denOf=x=>{for(const q2 of [1,2,3,4,6,8,12]){if(Math.abs(x*q2-Math.round(x*q2))<1e-6)return q2;}return 12;};
+  if(Mi){let q=1;for(let i=0;i<3;i++)for(let j=0;j<3;j++){q=lcm(q,denOf(Mr[i][j]));q=lcm(q,denOf(Mi[i][j]));}
+    const N=Math.min(q*cen.m,48);let all=0,co=0;
+    for(let h=0;h<N;h++)for(let k=0;k<N;k++)for(let l=0;l<N;l++){if(!cen.f(h,k,l))continue;all++;const v=M3.mv(Mi,[h,k,l]);
+      if(v.every(x=>Math.abs(x-Math.round(x))<1e-6)&&cen.f(Math.round(v[0]),Math.round(v[1]),Math.round(v[2])))co++;}
+    n=co?Math.round(all/co):null;}
+  out.n=n;
+  let cls;const OMX=5;if(n!=null&&n>6)n=null;
+  if(!Mi||n==null||!ok)cls={k:'n',t:'Non-merohedral',d:'The two reciprocal lattices do not coincide in any useful way; most reflections of the two domains are separate.'};
+  else if(n===1&&om<0.05)cls={k:'m',t:'Merohedral',d:'The two reciprocal lattices coincide exactly (index 1). Every reflection of one domain falls on a reflection of the other.'};
+  else if(n===1&&om<=OMX)cls={k:'p',t:'Pseudo-merohedral',d:'The lattices nearly coincide (index 1, small obliquity). Reflections overlap at low angle and may split at high angle.'};
+  else if(om<0.05)cls={k:'r',t:'Reticular merohedral (index '+n+')',d:'A fraction 1/'+n+' of the reflections overlap exactly; the rest belong to one domain only.'};
+  else if(om<=OMX)cls={k:'p',t:'Reticular pseudo-merohedral (index '+n+')',d:'About 1/'+n+' of the reflections nearly overlap; the rest belong to one domain only.'};
+  else cls={k:'n',t:'Non-merohedral',d:'The lattices coincide only poorly (obliquity '+om.toFixed(1)+'°). Treat as two separate lattices.'};
+  out.cls=cls;return out;}
+function matHTML(M,fmt){return'<span class="mat">'+M.map(r=>r.map(x=>'<i>'+fmt(x)+'</i>').join('')).join('')+'</span>';}
+const fm3=x=>(Math.abs(x)<5e-4?'0':x.toFixed(3));
+function opLabel(op){
+  const v='['+op.v.join(' ')+']';
+  if(op.t==='i')return'inversion centre';
+  if(op.t==='2')return'2-fold axis along <b>'+v+'</b>'+(op.k==='rec'?'*':'');
+  return'mirror plane ⟂ '+(op.k==='rec'?'<b>'+v+'</b>*':'<b>'+v+'</b>');}
+
+/* ---------- point groups (integer matrices in the crystal basis) ---------- */
+const mk3=(...a)=>[[a[0],a[1],a[2]],[a[3],a[4],a[5]],[a[6],a[7],a[8]]];
+const G_={
+ I:mk3(1,0,0,0,1,0,0,0,1),inv:mk3(-1,0,0,0,-1,0,0,0,-1),
+ '2x':mk3(1,0,0,0,-1,0,0,0,-1),'2y':mk3(-1,0,0,0,1,0,0,0,-1),'2z':mk3(-1,0,0,0,-1,0,0,0,1),
+ mx:mk3(-1,0,0,0,1,0,0,0,1),my:mk3(1,0,0,0,-1,0,0,0,1),mz:mk3(1,0,0,0,1,0,0,0,-1),
+ '4z':mk3(0,-1,0,1,0,0,0,0,1),'-4z':mk3(0,1,0,-1,0,0,0,0,-1),
+ '3c':mk3(0,0,1,1,0,0,0,1,0),                      /* cubic 3-fold about [111] */
+ '3h':mk3(0,-1,0,1,-1,0,0,0,1),'6h':mk3(1,-1,0,1,0,0,0,0,1),
+ '2a':mk3(1,-1,0,0,-1,0,0,0,-1),                   /* hex basis: 2-fold about a */
+ '2am':mk3(-1,1,0,0,1,0,0,0,1)                     /* hex basis: mirror perpendicular to a (= -2a) */
+};
+function key3(m){return m.map(r=>r.join(',')).join(';');}
+function closure(gens){const out=new Map();const id=G_.I;out.set(key3(id),id);let fr=[id];
+  while(fr.length){const nx=[];for(const a of fr)for(const g of gens){const p=M3.mul(g,a),k=key3(p);if(!out.has(k)){out.set(k,p);nx.push(p);}}fr=nx;if(out.size>200)break;}
+  return[...out.values()];}
+const PGS=[
+ {n:'1',s:'triclinic',g:[]},{n:'-1',s:'triclinic',g:['inv']},
+ {n:'2',s:'monoclinic',g:['2y']},{n:'m',s:'monoclinic',g:['my']},{n:'2/m',s:'monoclinic',g:['2y','inv']},
+ {n:'222',s:'orthorhombic',g:['2x','2y']},{n:'mm2',s:'orthorhombic',g:['2z','mx']},{n:'mmm',s:'orthorhombic',g:['2x','2y','inv']},
+ {n:'4',s:'tetragonal',g:['4z']},{n:'-4',s:'tetragonal',g:['-4z']},{n:'4/m',s:'tetragonal',g:['4z','inv']},{n:'422',s:'tetragonal',g:['4z','2x']},
+ {n:'4mm',s:'tetragonal',g:['4z','mx']},{n:'-42m',s:'tetragonal',g:['-4z','2x']},{n:'4/mmm',s:'tetragonal',g:['4z','2x','inv']},
+ {n:'3',s:'trigonal',g:['3h']},{n:'-3',s:'trigonal',g:['3h','inv']},{n:'32',s:'trigonal',g:['3h','2a']},{n:'3m',s:'trigonal',g:['3h','2am']},{n:'-3m',s:'trigonal',g:['3h','2a','inv']},
+ {n:'6',s:'hexagonal',g:['6h']},{n:'-6',s:'hexagonal',g:['3h','mz']},{n:'6/m',s:'hexagonal',g:['6h','inv']},{n:'622',s:'hexagonal',g:['6h','2a']},
+ {n:'6mm',s:'hexagonal',g:['6h','2am']},{n:'-6m2',s:'hexagonal',g:['3h','mz','2am']},{n:'6/mmm',s:'hexagonal',g:['6h','2a','inv']},
+ {n:'23',s:'cubic',g:['2z','3c']},{n:'m-3',s:'cubic',g:['2z','3c','inv']},{n:'432',s:'cubic',g:['4z','3c']},{n:'-43m',s:'cubic',g:['-4z','3c']},{n:'m-3m',s:'cubic',g:['4z','3c','inv']}
+];
+const HOLO={triclinic:{n:'-1',g:['inv']},monoclinic:{n:'2/m',g:['2y','inv']},orthorhombic:{n:'mmm',g:['2x','2y','inv']},tetragonal:{n:'4/mmm',g:['4z','2x','inv']},
+  trigonalP:{n:'6/mmm',g:['6h','2a','inv']},trigonalR:{n:'-3m',g:['3h','2a','inv']},hexagonal:{n:'6/mmm',g:['6h','2a','inv']},cubic:{n:'m-3m',g:['4z','3c','inv']}};
+const hm=s=>s.replace(/-(\d)/g,'<span style="text-decoration:overline">$1</span>');
+/* describe an operation matrix: {sym, axis, desc} */
+function describeOp(m){
+  const d=Math.round(M3.det(m)),tr=m[0][0]+m[1][1]+m[2][2];
+  const rot=d===1?m:M3.neg(m);const rtr=rot[0][0]+rot[1][1]+rot[2][2];const ord={3:1,'-1':2,0:3,1:4,2:6}[rtr];
+  let ax=null;if(ord>1){let best=null,bs=99;for(let u=-2;u<=2;u++)for(let v=-2;v<=2;v++)for(let w=-2;w<=2;w++){if(!u&&!v&&!w)continue;const r=M3.mv(rot,[u,v,w]);
+      if(r[0]===u&&r[1]===v&&r[2]===w){const s=Math.abs(u)+Math.abs(v)+Math.abs(w);if(s<bs){bs=s;best=[u,v,w];}}}
+    if(best){const f=best.find(x=>x!==0);if(f<0)best=best.map(x=>-x);ax='['+best.join(' ')+']';}}
+  let sym,desc;
+  if(d===1){sym=String(ord);desc=ord===1?'identity':ord+'-fold rotation about <b>'+ax+'</b>';}
+  else if(ord===1){sym='-1';desc='inversion centre';}
+  else if(ord===2){sym='m';desc='mirror plane ⟂ <b>'+ax+'</b>';}
+  else{sym='-'+ord;desc=ord+'-fold rotoinversion about <b>'+ax+'</b>';}
+  return{sym,desc,ord,det:d,ax};}
+/* twin analysis of a crystal point group against its lattice holohedry */
+function cosetAnalysis(pg,lat){
+  const G=closure(pg.g.map(k=>G_[k])),hk=pg.s==='trigonal'?(lat==='R'?'trigonalR':'trigonalP'):pg.s,H=closure(HOLO[hk].g.map(k=>G_[k]));
+  const gk=new Set(G.map(key3)),Lk=new Set([...G,...G.map(M3.neg)].map(key3));
+  const seen=new Set(),cos=[],Lg=[...G,...G.map(M3.neg)],lmap=new Map();
+  for(const T of H){if(gk.has(key3(T)))continue;const cs=G.map(g=>M3.mul(T,g)),ck=cs.map(key3).sort().join('|');if(seen.has(ck))continue;seen.add(ck);
+    const ds=cs.map(describeOp);const rank=o=>(o.sym==='2'?0:o.sym==='m'?1:o.sym==='-1'?2:o.sym==='3'||o.sym==='4'||o.sym==='6'?3:4);
+    let bi=0;ds.forEach((o,i)=>{if(rank(o)<rank(ds[bi]))bi=i;});
+    const lk=Lg.map(g=>key3(M3.mul(T,g))).sort().join('|');const inv=cs.every(m=>Lk.has(key3(m)));if(!inv&&!lmap.has(lk))lmap.set(lk,String.fromCharCode(65+lmap.size));
+    cos.push({rep:cs[bi],desc:ds[bi],all:ds,invisible:inv,cls:inv?'':lmap.get(lk)});}
+  return{G:G.length,H:H.length,index:H.length/G.length,hol:HOLO[hk].n,cosets:cos,classes:lmap.size};}
+/* readout tiles */
+function tiles(parent,labels){const g=el('div','tiles',null,parent);const t=labels.map(l=>el('div','tile','<small>'+l+'</small><b>–</b>',g));
+  return{set(i,v,cls){t[i].querySelector('b').innerHTML=v;t[i].className='tile'+(cls?' '+cls:'');}};}
+
+/* ===== twlab: shared twin-law lab widget (cell + twin element + centring) ===== */
+const TW_PRESETS=[
+ {id:'m90',n:'Monoclinic, β = 90.0°',s:'Metrically orthorhombic monoclinic cell; 2-fold ∥ a',cell:[10,12,14,90,90,90],cen:'P',op:{t:'2',k:'dir',v:[1,0,0]}},
+ {id:'m904',n:'Monoclinic, β = 90.4°',s:'The commonest case in molecular crystals; 2-fold ∥ a',cell:[10,12,14,90,90.4,90],cen:'P',op:{t:'2',k:'dir',v:[1,0,0]}},
+ {id:'m915',n:'Monoclinic, β = 91.5°',s:'Same law, bigger angle: spots split at high angle',cell:[10,12,14,90,91.5,90],cen:'P',op:{t:'2',k:'dir',v:[1,0,0]}},
+ {id:'m105',n:'Monoclinic, β = 105°',s:'Large β: lattices barely coincide',cell:[10,12.5,11.6,90,105,90],cen:'P',op:{t:'2',k:'dir',v:[1,0,0]}},
+ {id:'m100r',n:'Monoclinic, β = 100°, c ≈ 1.44a',s:'Reticular (n = 2): every second reflection coincides',cell:[10,12,14.4,90,100,90],cen:'P',op:{t:'2',k:'dir',v:[1,0,0]}},
+ {id:'ptet',n:'Pseudo-tetragonal, a ≈ b',s:'Orthorhombic cell with a = 10.00, b = 10.15; mirror swaps a and b',cell:[10,10.15,12,90,90,90],cen:'P',op:{t:'m',k:'rec',v:[1,-1,0]}},
+ {id:'hex',n:'Hexagonal metric',s:'2-fold about a perpendicular to the 6-fold axis',cell:[9,9,14,90,90,120],cen:'P',op:{t:'2',k:'dir',v:[1,0,0]}},
+ {id:'rev',n:'Rhombohedral, obverse/reverse',s:'R lattice on hexagonal axes; 2-fold ∥ c',cell:[9,9,30,90,90,120],cen:'R',op:{t:'2',k:'dir',v:[0,0,1]}},
+ {id:'tri',n:'Triclinic, nearly monoclinic',s:'α and γ close to 90°; the lost 2-fold ∥ b',cell:[8.5,11.2,14.7,89.6,102.3,90.5],cen:'P',op:{t:'2',k:'dir',v:[0,1,0]}},
+ {id:'inv',n:'Inversion twin',s:'Any non-centrosymmetric structure; twin centre',cell:[10,12,14,90,100,90],cen:'P',op:{t:'i',k:'dir',v:[0,0,0]}}
+];
+/* o={presets:[ids], start:id, focus:'be'|'ga'|..., fmin, fmax, on(an,S)} */
+function twinLab(parent,o){
+ const S={cell:[10,12,14,90,90.4,90],cen:'P',op:{t:'2',k:'dir',v:[1,0,0]},an:null,pid:null};
+ const NAMES=['a','b','c','α','β','γ'],ci=[],oi=[];
+ const chips=el('div','chips',null,parent);
+ const cellrow=el('div',null,null,parent);
+ NAMES.forEach((nm,i)=>{const l=el('label','ci',nm+(i<3?' (Å)':' (°)'),cellrow);const inp=el('input',null,null,l);inp.type='number';inp.step=0.1;inp.min=i<3?2:50;inp.max=i<3?60:130;
+   inp.addEventListener('input',()=>{const v=parseFloat(inp.value);if(isFinite(v)&&v>0){S.cell[i]=v;S.pid=null;sync('user');}});ci.push(inp);});
+ const row2=el('div','row',null,parent);
+ const selT=el('select',null,null,row2);[['2','2-fold axis (twin axis)'],['m','Mirror plane (twin plane)'],['i','Inversion (twin centre)']].forEach(x=>{el('option',null,x[1],selT).value=x[0];});
+ const selK=el('select',null,null,row2);[['dir','along direct [u v w]'],['rec','along reciprocal [h k l]*']].forEach(x=>{el('option',null,x[1],selK).value=x[0];});
+ const idx=el('span','ci',null,row2);['u','v','w'].forEach((nm,i)=>{const inp=el('input','int',null,idx);inp.type='number';inp.step=1;inp.addEventListener('input',()=>{S.op.v[i]=Math.round(parseFloat(inp.value)||0);S.pid=null;sync('user');});oi.push(inp);});
+ const selC=el('select',null,null,row2);Object.keys(CENT).forEach(k=>{el('option',null,'Lattice '+CENT[k].n,selC).value=k;});
+ selT.addEventListener('change',()=>{S.op.t=selT.value;S.pid=null;sync('user');});
+ selK.addEventListener('change',()=>{S.op.k=selK.value;S.pid=null;sync('user');});
+ selC.addEventListener('change',()=>{S.cen=selC.value;S.pid=null;sync('user');});
+ const fi=o.focus?NAMES.indexOf(o.focus):-1;let fs=null;
+ if(fi>=0)fs=slider(parent,{label:'Fine tune '+o.focus,min:o.fmin||(fi<3?4:84),max:o.fmax||(fi<3?30:126),step:0.05,value:S.cell[fi],fmt:v=>v.toFixed(2)+(fi<3?' Å':'°'),on:v=>{S.cell[fi]=v;S.pid=null;sync('slider');}});
+ function sync(src){
+   const dis=S.op.t==='i';oi.forEach(x=>x.disabled=dis);selK.disabled=dis;
+   ci.forEach((inp,i)=>{if(document.activeElement!==inp)inp.value=+S.cell[i].toFixed(3);});
+   oi.forEach((inp,i)=>{if(document.activeElement!==inp)inp.value=S.op.v[i];});
+   selT.value=S.op.t;selK.value=S.op.k;selC.value=S.cen;
+   if(fs&&src!=='slider')fs.set(clamp(S.cell[fi],+fs.inp.min,+fs.inp.max),true);
+   S.an=analyse(S.cell,S.op,CENT[S.cen]);
+   chips.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.id===S.pid));
+   if(S.an)o.on(S.an,S);}
+ const list=o.presets&&!o.nochips?TW_PRESETS.filter(p=>o.presets.includes(p.id)):TW_PRESETS;if(o.nochips)chips.style.display='none';
+ function setPreset(p){S.cell=p.cell.slice();S.cen=p.cen;S.op={t:p.op.t,k:p.op.k,v:p.op.v.slice()};S.pid=p.id;sync('preset');}
+ list.forEach(p=>{const b=button(chips,p.n,()=>setPreset(p));b.dataset.id=p.id;b.title=p.s;});
+ S.setPreset=setPreset;
+ setPreset(list.find(p=>p.id===(o.start||'m904'))||list[0]);
+ return S;}
+
+const GUIDE=`<h2 style="margin:0 0 4px">Guide</h2>
+<p>This app teaches <b>twinning in crystallography</b>, with examples from molecular crystals. Work through the nine lessons in order. Each has an explanation, an interactive lab and a few questions. Wrong answers cost nothing. Progress is stored in this browser only.</p>
+<h3>The lessons</h3>
+<dl>
+<dt>1 What is a twin?</dt><dd>A two-dimensional twin in real space: mirror and 2-fold rotation, and what the cell angle γ does to the lattice rows at the boundary.</dd>
+<dt>2 The twin law as a matrix</dt><dd>Twin calculator: cell + twin element give the matrix <b>M</b>, its nearest simple form and a SHELXL-style TWIN line. Apply it to any reflection.</dd>
+<dt>3 Two lattices, one pattern</dt><dd>One layer of reciprocal space with both domains. Shows overlap, splitting at high angle, and the effect of the spot size.</dd>
+<dt>4 Classifying twins</dt><dd>Twin index <i>n</i> and obliquity ω for the gallery of cases or any cell you enter.</dd>
+<dt>5 Which twin laws are possible?</dt><dd>Choose a crystal point group; the app lists the operations of the lattice symmetry that are not crystal symmetry, and whether they affect the intensities.</dd>
+<dt>6 What twinning does to intensities</dt><dd>Mixing of overlapped reflections, noise amplification on detwinning, and simulated intensity statistics (second moment, |L| test, N(z)).</dd>
+<dt>7 Where do twins come from?</dt><dd>Growth, transformation and mechanical twins, with a simulated transformation-twinned crystal.</dd>
+<dt>8 Spotting twinning in practice</dt><dd>Warning-sign checklist and five case files.</dd>
+<dt>9 Putting it together</dt><dd>One-page summary and a final eight-question test.</dd>
+</dl>
+<h3>Symbols</h3>
+<dl>
+<dt><b>M</b></dt><dd>Twin matrix. (<i>h′ k′ l′</i>) = <b>M</b> (<i>h k l</i>) gives the position, in the indexing of domain 1, of a reflection (<i>h k l</i>) of domain 2. For a 2-fold axis or mirror, <b>M</b> is its own inverse.</dd>
+<dt><i>x</i></dt><dd>Twin fraction (BASF in SHELXL): fraction of the minor domain.</dd>
+<dt><i>n</i></dt><dd>Twin index: 1/<i>n</i> of the reflections overlap.</dd>
+<dt>ω</dt><dd>Obliquity: largest angular misfit between the nominal and true position of coincident reflections with indices up to ±6.</dd>
+<dt>[<i>u v w</i>], [<i>h k l</i>]*</dt><dd>A direct-space direction and a reciprocal-space direction (normal to the plane <i>hkl</i>). For a mirror, the vector is the plane normal.</dd>
+<dt>Holohedry, Laue group</dt><dd>Point group of the lattice; point group of the intensities (crystal point group plus inversion).</dd>
+</dl>
+<h3>How the numbers are calculated</h3>
+<p>The twin operation is written in Cartesian axes (<i>a</i> along <i>x</i>, <i>b</i> in the <i>xy</i> plane). <b>M</b> = <b>B</b><sup>−1</sup><b>R</b><b>B</b>, with <b>B</b> the matrix of reciprocal cell vectors. Entries are matched to simple fractions (integers within 0.15, halves, thirds and quarters within 0.06). Index <i>n</i> is counted over a full repeat of the lattice and its centring. The class thresholds (ω = 0 exact, ω ≤ 5° pseudo, otherwise non-merohedral, <i>n</i> &gt; 6 not counted) are a rule of thumb, not a standard.</p>
+<h3>About the data</h3>
+<p>Nothing is measured. All patterns, statistics and domain maps are generated from the models, with fixed random numbers so that results are repeatable. Real data show additional effects (pseudo-translation, absorption, detector overlap) that can mimic or mask twinning.</p>
+<h3>Reset</h3>
+<p>This clears your saved quiz progress.</p>
+<p><button type="button" id="gReset">Reset my progress</button> <button type="button" id="gClose">Close</button></p>`;
+function openGuide(){const s=$('#sheet');s.innerHTML=GUIDE;$('#modal').hidden=false;
+  $('#gClose').onclick=()=>$('#modal').hidden=true;
+  $('#gReset').onclick=()=>{if(confirm('Clear all saved quiz progress?')){PROG={};store.set('twProg',PROG);$('#modal').hidden=true;openLesson(cur,true);}};}
+
+/* ===== Lesson 1: what is a twin? ===== */
+(function(){
+const S={op:1,g:90,nb:9,lines:true};
+LESSONS.push({id:'L1',title:'What is a twin?',blurb:'Domains, twin law, twin element',
+build(art){
+ el('div','prose',`<h3>Two crystals that are not independent</h3>
+<p>A <b>twin</b> is an intergrowth of two or more crystal <b>domains</b> of the <i>same</i> structure, in which the domains are related to each other by a definite symmetry operation, the <b>twin law</b>. The operation is <i>not</i> a symmetry operation of the crystal itself: if it were, the "domains" would simply be one crystal. The geometric element that carries out the operation is the <b>twin element</b>: a <b>twin axis</b> (rotation), a <b>twin plane</b> (reflection) or a <b>twin centre</b> (inversion).</p>
+<p>The region where the domains meet is the <b>composition plane</b>. The relative amount of each domain is the <b>twin fraction</b> (written <i>x</i>, or <i>BASF</i> in SHELXL). A perfect twin has <i>x</i> = 0.5. A "single crystal" in the diffractometer may therefore be a mixture of two or more differently oriented crystals, and the diffraction pattern is the <i>sum</i> of their patterns.</p>
+<div class="callout"><b class="t">Not the same thing</b><b>Twinning</b> is an orientation relationship between ordered domains. <b>Disorder</b> is variation <i>within</i> one lattice (molecules or atoms in alternative positions). A <b>polycrystal or aggregate</b> has domains with random, unrelated orientations. These need different treatments, and confusing them wastes weeks.</div>
+<p>Try it below. Domain 1 (blue) is a crystal of a molecule drawn as a small asymmetric motif. Domain 2 (orange) is its twin partner across the dashed composition plane. Start with a rectangular cell, then change the angle γ and watch what happens to the lattice rows as they cross the boundary.</p>`,art);
+ const lab=el('section','lab','<h3>A twin in real space</h3><p class="lead">Two-dimensional crystal; the twin element is perpendicular to the page (rotation) or lies along the boundary (mirror).</p>',art);
+ const grid=el('div','labgrid',null,lab),side=el('div','side',null,grid),plots=el('div','plots',null,grid);
+ let cv;const upd=()=>{cv.redraw();rd();};
+ const tl=tiles(side,['Domain 1 : 2','Lattice rows kink','Lattices continue?']);
+ select(side,'Twin operation',[[0,'None (single crystal)'],[1,'Mirror: twin plane at boundary'],[2,'2-fold rotation: twin axis ⟂ page']],S.op,v=>{S.op=+v;upd();});
+ slider(side,{label:'Cell angle γ',min:78,max:102,step:0.5,value:S.g,fmt:v=>v.toFixed(1)+'°',on:v=>{S.g=v;upd();}});
+ slider(side,{label:'Boundary position',min:2,max:16,step:1,value:S.nb,fmt:v=>(v/2).toFixed(1)+' cells',on:v=>{S.nb=v;upd();}});
+ checkbox(side,'Show lattice rows',S.lines,v=>{S.lines=v;upd();});
+ function rd(){const k=2*Math.abs(S.g-90),x=S.nb/18;
+   tl.set(0,((x*100).toFixed(0))+' : '+(((1-x)*100).toFixed(0)));
+   if(S.op===0){tl.set(1,'–');tl.set(2,'one domain','');return;}
+   if(S.op===2){tl.set(1,'0.0°','good');tl.set(2,'Yes, exactly','good');return;}
+   tl.set(1,k.toFixed(1)+'°',k<0.01?'good':k<4?'hot':'badt');tl.set(2,k<0.01?'Yes, exactly':k<4?'Nearly':'No',k<0.01?'good':k<4?'hot':'badt');}
+ cv=makeCanvas(plots,400,(c,w,h,P)=>{
+  const a=Math.min(62,(w-20)/9),b=a*0.93,g=S.g*DEG,A=[a,0],Bv=[b*Math.cos(g),-b*Math.sin(g)];     /* canvas y points down */
+  const ox=10,oy=h-34;
+  const xb=ox+S.nb*a/2,yb=oy;
+  const pts=[];for(let i=-4;i<=18;i++)for(let j=-1;j<=8;j++)pts.push([ox+i*A[0]+j*Bv[0],oy+i*A[1]+j*Bv[1]]);
+  const glyph=(x,y,sx,sy,col)=>{c.save();c.translate(x,y);c.scale(sx,sy);c.fillStyle=col;c.strokeStyle=col;c.lineWidth=2;
+    c.beginPath();c.arc(0,0,7,0,TAU);c.fill();c.beginPath();c.moveTo(6,-3);c.lineTo(14,-10);c.lineTo(21,-6);c.stroke();c.beginPath();c.arc(21,-6,3.2,0,TAU);c.fill();
+    c.beginPath();c.arc(-5,9,3.4,0,TAU);c.fill();c.restore();};
+  const map=p=>S.op===1?[2*xb-p[0],p[1]]:[2*xb-p[0],2*yb-p[1]];
+  const inside=p=>p[0]>-30&&p[0]<w+30&&p[1]>-30&&p[1]<h+30;
+  const rows=(col,f)=>{c.strokeStyle=col+'99';c.lineWidth=1;c.beginPath();pts.forEach(p=>{const q=f(p),qa=f([p[0]+A[0],p[1]+A[1]]),qb=f([p[0]+Bv[0],p[1]+Bv[1]]);
+      c.moveTo(q[0],q[1]);c.lineTo(qa[0],qa[1]);c.moveTo(q[0],q[1]);c.lineTo(qb[0],qb[1]);});c.stroke();};
+  if(S.op===0){c.fillStyle=P.acc+'14';c.fillRect(0,0,w,h);if(S.lines)rows(P.acc,p=>p);
+    pts.forEach(p=>{if(inside(p))glyph(p[0],p[1],1,1,P.acc);});txt(c,'single crystal: one domain',14,20,P.mut);return;}
+  c.fillStyle=P.acc+'14';c.fillRect(0,0,xb,h);c.fillStyle=P.acc2+'14';c.fillRect(xb,0,w-xb,h);
+  const dom=d=>{c.save();c.beginPath();if(d===1)c.rect(0,0,xb,h);else c.rect(xb,0,w-xb,h);c.clip();
+    const col=d===1?P.acc:P.acc2,f=d===1?(p=>p):map;
+    if(S.lines)rows(col,f);
+    pts.forEach(p=>{const q=f(p);if(!inside(q))return;glyph(q[0],q[1],d===1?1:-1,(d===1||S.op===1)?1:-1,col);});c.restore();};
+  dom(1);dom(2);
+  c.setLineDash([7,5]);c.strokeStyle=P.fg;c.lineWidth=1.6;c.beginPath();c.moveTo(xb,0);c.lineTo(xb,h);c.stroke();c.setLineDash([]);
+  txt(c,'domain 1',14,20,P.acc);txt(c,'domain 2 (twin)',w-14,20,P.acc2,'right');
+  txt(c,S.op===1?'twin plane = composition plane':'composition plane (twin axis ⟂ page)',xb+6,h-8,P.mut);
+ });
+ upd();
+},
+quiz:[
+ {t:'Which description defines a twin?',a:'Domains of one structure in a fixed orientation relationship, related by an operation that is not a symmetry of the crystal.',w:['Domains of two different compounds grown together.','A single crystal with molecules in two alternative positions.','Any crystal that has cracked or been cut in two.'],why:'The two features are: the same structure in each domain, and a definite non-crystallographic symmetry relation between the domains. The second option describes disorder, the first a mixture.'},
+ {t:'The twin element for a twin law that is a 180° rotation is called a',a:'twin axis.',w:['twin plane.','twin centre.','twin fraction.'],why:'Rotation: twin axis. Reflection: twin plane. Inversion: twin centre. The twin fraction is the relative amount of each domain.'},
+ {t:'A compound crystallises as a single enantiomer (all molecules have the same handedness). Which twin law is <i>impossible</i> for it?',a:'Inversion (or a mirror), because domain 2 would contain molecules of the opposite hand.',w:['A 2-fold rotation, because it changes orientation.','None; any operation can be a twin law.','Only a 3-fold rotation.'],why:'Proper rotations keep the hand of the molecules; mirrors and inversion swap it. Inversion twinning (racemic twinning) occurs where the structure is non-centrosymmetric but the molecules are achiral or the crystal can hold both hands.'},
+ {task:'In the lab choose <b>Mirror</b> and set γ so that the lattice rows kink by <b>more than 4°</b> at the boundary.',check:()=>{const k=2*Math.abs(S.g-90);return S.op===1&&k>4?{ok:true}:{ok:false,msg:S.op!==1?'Choose the mirror operation first.':'The kink is only '+k.toFixed(1)+'°. It equals 2|γ − 90°|, so move γ further from 90°.'};},why:'The kink angle is 2|γ − 90°|. For γ = 90° the mirror maps the lattice onto itself and nothing is seen at the boundary: this is the situation that makes twins hard to recognise.'},
+ {t:'With γ ≠ 90° the 2-fold rotation twin still shows no kink at the boundary. Why?',a:'The lattice has a 2-fold axis perpendicular to the page, so rotating it by 180° reproduces the same lattice. Only the molecules differ.',w:['The rotation angle happens to be small.','The boundary is placed exactly on a lattice row.','The molecules are not affected by the rotation.'],why:'Every lattice is centrosymmetric, so a 180° rotation (in two dimensions) maps a lattice onto itself. In three dimensions the same is true for inversion, and for any 2-fold axis perpendicular to a lattice plane: the twin lattice then coincides exactly with the crystal lattice.'}
+]});
+})();
+
+/* ===== Lesson 2: the twin law as a matrix ===== */
+(function(){
+const fr2=x=>{for(const q of [1,2,3,4,6]){const p=Math.round(x*q);if(Math.abs(x-p/q)<1e-9)return frac(x,q).replace('-','−');}return x.toFixed(3).replace('-','−');};
+const dec=x=>{const v=Math.abs(x)<1e-9?0:+x.toFixed(4);return String(v);};
+let S=null;
+LESSONS.push({id:'L2',title:'The twin law as a matrix',blurb:'From a twin element to h′ = M h',
+build(art){
+ el('div','prose',`<h3>Writing the twin law down</h3>
+<p>A twin law can be described geometrically ("a 2-fold axis along [100]") or numerically, as a 3 × 3 matrix <b>M</b> that converts the Miller indices of a reflection in one domain into the indices of the position it occupies in the other:</p>
+<div class="eq">(<i>h′ k′ l′</i>)<sup>T</sup> = <b>M</b> (<i>h k l</i>)<sup>T</sup> &nbsp;&nbsp; with &nbsp;&nbsp; <b>M</b> = <b>B</b><sup>−1</sup> <b>R</b> <b>B</b></div>
+<p><b>R</b> is the twin operation written in an orthonormal (Cartesian) frame: a 180° rotation about the unit vector <b>n</b> is <b>R</b> = 2<b>nn</b><sup>T</sup> − <b>I</b>, a mirror perpendicular to <b>n</b> is <b>I</b> − 2<b>nn</b><sup>T</sup>, and inversion is −<b>I</b>. <b>B</b> has the reciprocal cell vectors <b>a*</b>, <b>b*</b>, <b>c*</b> as its columns, so <b>B</b><sup>−1</sup><b>R</b><b>B</b> expresses the rotated reciprocal lattice in the indexing of the original one. The matrix depends on the <i>cell</i> as well as on the operation, which is why the same twin element gives different matrices in different crystals.</p>
+<p>This is exactly what the refinement program needs. In SHELXL, for instance, a line such as <span class="mono">TWIN 1 0 0 0 −1 0 0 0 −1</span> gives the matrix row by row (and <span class="mono">BASF</span> the starting twin fraction).</p>
+<div class="callout"><b class="t">Integer or not?</b>If <b>M</b> has integer entries, every reflection of domain 2 lands exactly on a reflection position of domain 1. If the entries are only <i>close</i> to integers, the twin is pseudo-merohedral. If some entries are simple fractions (½, ⅓), only some reflections overlap. Lesson 4 turns this observation into the classification of twins.</div>
+<p>Experiment with the cell and the twin element. Start from the presets, then change one thing at a time. Note how a small change in β changes the small off-diagonal entries of <b>M</b>, while the large entries stay at 0 and ±1.</p>`,art);
+ const lab=el('section','lab','<h3>Twin law calculator</h3><p class="lead">Choose a preset or enter your own cell and twin element. The matrix is recalculated at once.</p>',art);
+ const ctl=el('div',null,null,lab);
+ const out=el('div','two',null,lab);
+ const L=el('div','read',null,out),R=el('div','read',null,out);
+ const ref=el('div','read',null,lab);
+ const tl=tiles(lab,['Classification','Obliquity ω','Twin index n']);
+ let hkl=[1,2,3];
+ const hr=el('div','row',null,ref);el('span',null,'Apply to the reflection',hr);
+ const hin=[0,1,2].map(i=>{const e=el('input','int',null,hr);e.type='number';e.step=1;e.value=hkl[i];e.addEventListener('input',()=>{hkl[i]=Math.round(parseFloat(e.value)||0);show();});return e;});
+ const hout=el('span',null,null,hr);
+ function show(){
+  const a=S.an;if(!a)return;const op=S.op;
+  L.innerHTML='<b>Twin element</b><br>'+opLabel(op)+'<br><br><b>Exact twin matrix M</b> (to 3 decimals)<br>'+matHTML(a.M,fm3);
+  const dev=Math.max(...a.M.map((r,i)=>Math.max(...r.map((x,j)=>Math.abs(x-a.Mr[i][j])))));
+  R.innerHTML='<b>Nearest simple matrix</b> '+(a.ratOK?'':'<span class="sub">(no good fit)</span>')+'<br>'+matHTML(a.Mr,fr2)+'<br><br>Largest deviation from it: <b>'+dev.toFixed(3)+'</b><br><span class="sub">SHELXL form:</span> <span class="mono">TWIN '+a.Mr.map(r=>r.map(dec).join(' ')).join(' ')+'</span>';
+  const v=M3.mv(a.M,hkl);const vr=M3.mv(a.Mr,hkl);
+  hout.innerHTML=' &nbsp;→&nbsp; domain-1 position <b>('+v.map(x=>(Math.abs(x)<5e-4?0:x).toFixed(2)).join(', ')+')</b> &nbsp;<span class="sub">'+(vr.every(x=>Math.abs(x-Math.round(x))<1e-9)?'(close to the lattice point ('+vr.map(Math.round).join(' ')+'))':'(falls between lattice points: no overlap)')+'</span>';
+  tl.set(0,'<span class="cls '+a.cls.k+'">'+a.cls.t+'</span>');tl.set(1,a.omega.toFixed(2)+'°',a.omega<0.05?'good':a.omega<=5?'hot':'badt');tl.set(2,a.n==null?'–':String(a.n));}
+ S=twinLab(ctl,{focus:'be',start:'m904',presets:['m90','m904','m105','ptet','hex','rev','inv'],on:(an,s)=>{S=s;show();}});
+ show();
+},
+quiz:[
+ {t:'In a monoclinic cell with β = 90° exactly, what does the matrix of a 2-fold twin axis along <i>a</i> do to (<i>h k l</i>)?',a:'It maps it to (<i>h</i> −<i>k</i> −<i>l</i>).',w:['It maps it to (−<i>h</i> <i>k</i> −<i>l</i>).','It maps it to (−<i>h</i> −<i>k</i> −<i>l</i>).','It maps it to (<i>k</i> <i>h</i> <i>l</i>).'],why:'A rotation about <i>a</i> leaves the component along <i>a</i> alone and reverses the other two. A 2-fold about <i>b</i> would give (−<i>h</i> <i>k</i> −<i>l</i>), but that is the crystal\'s own symmetry in monoclinic (unique axis <i>b</i>), so it cannot be a twin law.'},
+ {task:'Set the cell to a = 10, b = 12, c = 14, all angles 90°, with a <b>2-fold axis along [0 0 1]</b>, so that M = diag(−1, −1, 1).',check:()=>{const a=S.an,c=S.cell;if(!a)return{ok:false,msg:'No matrix yet.'};const T=[[-1,0,0],[0,-1,0],[0,0,1]];const good=T.every((r,i)=>r.every((x,j)=>Math.abs(a.M[i][j]-x)<0.02));
+   return good?{ok:true}:{ok:false,msg:'M is not yet diag(−1, −1, 1). Use a 2-fold axis along [0 0 1] and set α, β, γ to 90°.'};},why:'For an orthogonal cell the twin matrix is diagonal: sign changes for the two directions perpendicular to the axis.'},
+ {t:'For a twin by inversion (twin centre), M is',a:'−I, for every cell.',w:['The identity matrix.','A matrix that depends on β.','Diag(1, −1, −1).'],why:'Inversion turns every vector into its negative, in any basis, so the matrix is independent of the cell.'},
+ {t:'You change β from 90.0° to 90.6° and keep the same 2-fold axis along <i>a</i>. What happens to <b>M</b>?',a:'Mostly the same, but the small off-diagonal entries (that were 0) become small non-zero numbers.',w:['Nothing changes: M only depends on the operation.','The diagonal entries become ±0.99.','M becomes the identity matrix.'],why:'The operation is the same but the lattice is no longer orthogonal, so the rotated lattice is no longer exactly the original. The small entries are a direct measure of the departure from exact coincidence.'},
+ {t:'In a centrosymmetric crystal, why do "2-fold axis ∥ <i>a</i>" and "mirror plane ⟂ <i>a</i>" describe the same twin?',a:'They differ by inversion, and inversion is part of the crystal\'s Laue symmetry, so both give the same set of intensities in domain 2.',w:['Because a mirror is always the same as a 2-fold axis.','Because the two matrices are identical.','Because mirrors cannot be twin elements.'],why:'The two operations differ by the factor −I. Since I(<i>h</i>) = I(−<i>h</i>) always holds (Friedel), the diffraction patterns of the two twins are the same, so crystallographers use whichever description is more convenient.'}
+]});
+})();
+
+/* ===== Lesson 3: two reciprocal lattices, one pattern ===== */
+(function(){
+let S=null,cv=null;
+const V={layer:1,x:0.35,hmax:8,tol:0.008,stat:{o1:0,n1:0,pct:0}};
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const unit=a=>{const n=nrm3(a);return a.map(x=>x/n);};
+function layerData(){
+  const an=S.an,B=an.B,col=i=>[B[0][i],B[1][i],B[2][i]];
+  const ax=[[0,1],[0,2],[1,2]][V.layer],u=col(ax[0]),v=col(ax[1]),n=unit(cross(u,v)),e1=unit(u),e2=cross(n,e1);
+  const H=V.hmax,d1=[],d2=[];
+  const idx=[0,0,0];
+  for(let i=-H;i<=H;i++)for(let j=-H;j<=H;j++){if(!i&&!j)continue;const h=[0,0,0];h[ax[0]]=i;h[ax[1]]=j;if(!CENT[S.cen].f(h[0],h[1],h[2]))continue;
+    const p=M3.mv(B,h);d1.push({h,x:dot3(p,e1),y:dot3(p,e2)});}
+  const Hh=H+2,Bi=M3.inv(B);
+  for(let i=-Hh;i<=Hh;i++)for(let j=-Hh;j<=Hh;j++)for(let k=-Hh;k<=Hh;k++){if(!i&&!j&&!k)continue;if(!CENT[S.cen].f(i,j,k))continue;
+    const p=M3.mv(an.R,M3.mv(B,[i,j,k]));if(Math.abs(dot3(p,n))>0.02)continue;const q=M3.mv(Bi,p);if(Math.abs(q[ax[0]])>H+0.4||Math.abs(q[ax[1]])>H+0.4)continue;d2.push({h:[i,j,k],x:dot3(p,e1),y:dot3(p,e2)});}
+  return{d1,d2};}
+LESSONS.push({id:'L3',title:'Two lattices, one pattern',blurb:'What a twinned diffraction pattern looks like',
+build(art){
+ el('div','prose',`<h3>Adding diffraction patterns</h3>
+<p>The two domains scatter independently, and their intensities simply add. Each domain has its own reciprocal lattice, and the lattice of domain 2 is that of domain 1 transformed by the twin operation. The detector sees the <b>sum</b>: at every position where either lattice has a reflection there is a spot, with intensity</p>
+<div class="eq"><i>I</i><sub>obs</sub>(<b>h</b>) = (1 − <i>x</i>) <i>I</i><sub>1</sub>(<b>h</b>) + <i>x</i> <i>I</i><sub>2</sub>(<b>h</b>)</div>
+<p>where <i>I</i><sub>2</sub> is the intensity of the domain-2 reflection that sits at the same place, and <i>x</i> is the twin fraction. Three things can happen, depending on how well the two reciprocal lattices coincide:</p>
+<ul><li><b>Exact overlap.</b> Every spot is a sum of one reflection from each domain. The pattern looks like a single crystal, usually with higher apparent symmetry.</li>
+<li><b>Near overlap.</b> Spots are single at low angle and split into two (or become elongated) at high angle, because the angular separation grows in proportion to the scattering angle.</li>
+<li><b>Partial overlap.</b> Some spots are shared, others belong to one domain only (reticular twinning), or the lattices do not coincide at all and every spot is separate.</li></ul>
+<p>The lab shows one layer of reciprocal space for both domains. Blue discs belong to domain 1, orange to domain 2, and violet discs are domain-1 spots that have a domain-2 spot closer than the <i>overlap distance</i>. Disc area is proportional to the domain's weight.</p>`,art);
+ const lab=el('section','lab','<h3>A reciprocal-space layer</h3><p class="lead">Move the fine-tune slider to change the cell, and watch where the discs separate.</p>',art);
+ const ctl=el('div',null,null,lab);
+ const grid=el('div','labgrid',null,lab),side=el('div','side',null,grid),plots=el('div','plots',null,grid);
+ const tl=tiles(side,['Classification','Obliquity ω','Domain-1 spots overlapped']);
+ select(side,'Layer shown',[[0,'hk0 layer'],[1,'h0l layer'],[2,'0kl layer']],V.layer,v=>{V.layer=+v;draw();});
+ slider(side,{label:'Twin fraction x',min:0.05,max:0.5,step:0.01,value:V.x,fmt:v=>v.toFixed(2),on:v=>{V.x=v;draw();}});
+ slider(side,{label:'Maximum index',min:3,max:12,step:1,value:V.hmax,fmt:v=>String(v),on:v=>{V.hmax=v;draw();}});
+ slider(side,{label:'Overlap distance',min:0.002,max:0.04,step:0.001,value:V.tol,fmt:v=>v.toFixed(3)+' Å⁻¹',on:v=>{V.tol=v;draw();}});
+ el('p','sub','Overlap distance stands for the spot size on the detector: two spots closer than this cannot be separated by integration. For the β presets the misfit lies in the c* direction, so it shows in the h0l and 0kl layers but not in hk0.',side);
+ const info=el('div','read',null,side);
+ cv=makeCanvas(plots,470,(c,w,h,P)=>{
+  if(!S||!S.an)return;const {d1,d2}=layerData(),x=V.x;
+  let maxR=0;d1.forEach(p=>{maxR=Math.max(maxR,Math.hypot(p.x,p.y));});maxR=Math.max(maxR,0.1);
+  const sc=Math.min(w,h)/2*0.93/maxR,cx=w/2,cy=h/2;
+  const T=p=>[cx+p.x*sc,cy-p.y*sc];
+  /* match */
+  let o1=0;const hit1=new Array(d1.length).fill(false);
+  d1.forEach((p,i)=>{for(const q of d2){if(Math.hypot(p.x-q.x,p.y-q.y)<V.tol){hit1[i]=true;break;}}if(hit1[i])o1++;});
+  V.stat={o1,n1:d1.length,pct:d1.length?o1/d1.length:0};
+  const r1=2+8*Math.sqrt(1-x),r2=2+8*Math.sqrt(x);
+  c.strokeStyle=P.grid;c.lineWidth=1;c.beginPath();c.moveTo(0,cy);c.lineTo(w,cy);c.moveTo(cx,0);c.lineTo(cx,h);c.stroke();
+
+  d1.forEach((p,i)=>{const t=T(p);c.beginPath();c.arc(t[0],t[1],r1*(hit1[i]?0.82:1),0,TAU);c.fillStyle=hit1[i]?P.c3+'dd':P.acc+'cc';c.fill();c.strokeStyle=P.bg;c.lineWidth=1;c.stroke();});
+  d2.forEach(q=>{if(Math.hypot(q.x,q.y)>maxR*1.02)return;const t=T(q);c.beginPath();c.arc(t[0],t[1],r2,0,TAU);c.fillStyle=P.acc2+'66';c.fill();c.strokeStyle=P.acc2;c.lineWidth=1.8;c.stroke();});
+  dot(c,cx,cy,3,P.fg);
+  legend(c,[['domain 1 only',P.acc],['domain 2 only',P.acc2],['overlapped',P.c3]],10,h-10);
+  txt(c,['hk0','h0l','0kl'][V.layer]+' layer',w-10,h-10,P.mut,'right');
+ });
+ function draw(){if(!S||!S.an)return;cv.redraw();const a=S.an;
+   tl.set(0,'<span class="cls '+a.cls.k+'">'+a.cls.t+'</span>');tl.set(1,a.omega.toFixed(2)+'°',a.omega<0.05?'good':a.omega<=5?'hot':'badt');
+   const p=V.stat.pct;tl.set(2,Math.round(p*100)+' %',p>0.9?'good':p>0.4?'hot':'badt');
+   info.innerHTML=a.cls.d+'<br><span class="sub">Spots drawn: '+V.stat.n1+' of domain 1 in this layer. Violet: '+V.stat.o1+'.</span>';}
+ S=twinLab(ctl,{focus:'be',start:'m904',presets:['m904','m915','m105','m100r','ptet','rev','hex'],on:(an,s)=>{S=s;draw();}});
+},
+quiz:[
+ {t:'A twin is exactly merohedral and <i>x</i> = 0.5. Compared with an untwinned crystal of the same structure, the diffraction pattern',a:'has the same spot positions but looks more symmetric, because every intensity is an average over two reflections.',w:['has twice as many spots.','shows every spot split in two.','has weaker spots only at high angle.'],why:'The lattices coincide, so no extra spots appear. The averaging of the two domains\' intensities, however, makes the pattern look as if it had the symmetry of the lattice (the higher "apparent" symmetry).'},
+ {t:'Why do the two spots of a pseudo-merohedral twin separate at high resolution and overlap at low resolution?',a:'The distance between them is proportional to the length of the reciprocal-lattice vector, so it grows with resolution.',w:['The detector resolves better at the edge.','The twin fraction increases with angle.','Higher-order reflections are always stronger.'],why:'The mismatch between the lattices is an angular one (the obliquity). A spot at distance |<b>d*</b>| from the origin is displaced by about |<b>d*</b>| tan ω, which is tiny near the origin.'},
+ {task:'Choose the preset <b>β = 90.4°</b> (or enter the same cell). Increase the <b>maximum index</b> and/or reduce the <b>overlap distance</b> until <b>fewer than 60 %</b> of the domain-1 spots are overlapped.',check:()=>{const a=S&&S.an;if(!a)return{ok:false,msg:'No lab yet.'};if(a.cls.k!=='p')return{ok:false,msg:'The lattice should still be pseudo-merohedral (classification in orange). Choose a small β deviation such as 90.4°.'};
+   return V.stat.pct<0.6?{ok:true}:{ok:false,msg:'Still '+Math.round(V.stat.pct*100)+' % overlapped. Show higher indices or make the overlap distance smaller (a better detector or longer distance).'};},why:'This is why pseudo-merohedral twins integrate badly at high resolution but well at low resolution, and why the choice of integration strategy (one lattice or two) matters.'},
+ {t:'In the h0l layer of the β = 105° preset almost every spot belongs to just one domain. What does this mean for data processing?',a:'The two lattices can be indexed and integrated separately, and the overlapping reflections can be treated explicitly.',w:['The crystal is not twinned.','Only an inversion twin can look like this.','The twin fraction must be exactly 0.5.'],why:'Non-merohedral twins give two clearly separable lattices, which is the typical situation for programs that handle multiple orientation matrices (for example integrating both domains and writing an HKLF 5 file).'}
+]});
+})();
+
+/* ===== Lesson 4: classifying twins ===== */
+(function(){
+let S=null;
+LESSONS.push({id:'L4',title:'Classifying twins',blurb:'Merohedral, pseudo-merohedral, reticular, non-merohedral',
+build(art){
+ el('div','prose',`<h3>Two numbers decide how a twin behaves</h3>
+<p>Whether a twin can be handled easily depends on how well the twin lattice coincides with the crystal lattice. Two quantities describe this (Friedel's classical scheme, as used in the practical literature, e.g. Parsons 2003):</p>
+<ul><li>The <b>twin index</b> <i>n</i>. A fraction 1/<i>n</i> of the reflections of each domain coincides with reflections of the other. <i>n</i> = 1 means that all reflections overlap.</li>
+<li>The <b>obliquity</b> ω. The angle by which the coincidence fails: how far the twin operation is from mapping the lattice exactly onto itself. ω = 0 for an exact coincidence.</li></ul>
+<table class="tbl"><thead><tr><th>Name</th><th class="c"><i>n</i></th><th class="c">ω</th><th>What you see and what it means</th></tr></thead><tbody>
+<tr><td><span class="cls">Merohedral</span></td><td class="c">1</td><td class="c">0</td><td>All spots overlap exactly. Pattern shows higher symmetry than the structure. Cannot be separated; the refinement uses the twin law. The twin operation belongs to the lattice's point group (twin lattice symmetry, TLS).</td></tr>
+<tr><td><span class="cls p">Pseudo-merohedral</span></td><td class="c">1</td><td class="c">small</td><td>Cell is metrically more symmetric than the crystal (for example monoclinic with β ≈ 90°). Spots are single at low angle and split at high angle (twin lattice quasi-symmetry, TLQS). The commonest hard case for small molecules.</td></tr>
+<tr><td><span class="cls r">Reticular</span></td><td class="c">&gt; 1</td><td class="c">0 or small</td><td>Only 1/<i>n</i> of the spots overlap; others belong to one domain. Often looks like a large cell with strange systematic absences, or like an apparent superstructure.</td></tr>
+<tr><td><span class="cls n">Non-merohedral</span></td><td class="c">any</td><td class="c">large</td><td>Two separable lattices. Needs software that integrates several orientation matrices.</td></tr></tbody></table>
+<div class="callout warn"><b class="t">Terminology varies</b>The words merohedral, pseudo-merohedral, reticular merohedral and non-merohedral are used somewhat differently in the literature, and the boundary between "pseudo" and "non" has no sharp value. This app uses ω ≤ 5° as a convenient rule of thumb, and it is only a guide: what matters in practice is whether your integration program can separate the two spots at the resolution you collect.</div>
+<p>The gallery lists the example cases from this tutorial, each analysed live. Click a row to load it in the calculator, then vary the cell to see where a case changes class.</p>`,art);
+ const gal=el('section','lab','<h3>Gallery</h3>',art);
+ const tb=el('table','tbl',null,gal);tb.innerHTML='<thead><tr><th>Case</th><th>Twin element</th><th class="c"><i>n</i></th><th class="c">ω</th><th>Class</th></tr></thead>';
+ const bd=el('tbody',null,null,tb);
+ TW_PRESETS.forEach(p=>{const a=analyse(p.cell,p.op,CENT[p.cen]);const tr=el('tr',null,'<td><b>'+p.n+'</b><br><span class="sub">'+p.s+'</span></td><td>'+opLabel(p.op)+(p.cen!=='P'?' <span class="sub">('+p.cen+' lattice)</span>':'')+'</td><td class="c">'+(a.n==null?'–':a.n)+'</td><td class="c">'+a.omega.toFixed(2)+'°</td><td><span class="cls '+a.cls.k+'">'+a.cls.t+'</span></td>',bd);
+   tr.style.cursor='pointer';tr.title='Load in the calculator';tr.addEventListener('click',()=>{S.setPreset(p);lab.scrollIntoView({behavior:'smooth',block:'start'});});});
+ const lab=el('section','lab','<h3>Classification calculator</h3><p class="lead">Edit the cell, the lattice centring or the twin element. The class updates as you type.</p>',art);
+ const ctl=el('div',null,null,lab);
+ const tl=tiles(lab,['Classification','Twin index n','Obliquity ω','Reflections of domain 1 shared']);
+ const msg=el('div','read',null,lab);
+ const bar=el('div','bar',null,lab);const bi=el('i',null,null,bar);
+ function show(){const a=S.an;
+   tl.set(0,'<span class="cls '+a.cls.k+'">'+a.cls.t+'</span>');tl.set(1,a.n==null?'–':String(a.n));tl.set(2,a.omega.toFixed(2)+'°',a.omega<0.05?'good':a.omega<=5?'hot':'badt');
+   const f=a.n?1/a.n:0;tl.set(3,a.n?(f*100).toFixed(0)+' %':'none',f===1?'good':f>0?'hot':'badt');bi.style.width=(f*100)+'%';
+   const M=a.M,dev=Math.max(...M.map((r,i)=>Math.max(...r.map((x,j)=>Math.abs(x-a.Mr[i][j])))));
+   msg.innerHTML=a.cls.d+'<br><span class="sub">Largest deviation of M from its nearest simple matrix: '+dev.toFixed(3)+(a.ratOK?'':' (no simple fraction fits within 0.06)')+'.</span>';}
+ S=twinLab(ctl,{nochips:true,focus:'be',start:'m904',on:(an,s)=>{S=s;show();}});
+},
+quiz:[
+ {t:'A twin has index <i>n</i> = 3 and exact coincidence. What fraction of domain 1\'s reflections overlap with domain 2?',a:'One third.',w:['All of them.','Two thirds.','None.'],why:'The twin index is the reciprocal of the fraction of coincident reflections. The other two thirds of the reflections of each domain stand alone.'},
+ {t:'Rhombohedral crystals on hexagonal axes can twin by obverse/reverse exchange (a 2-fold about <i>c</i>). The twin index is 3. Why?',a:'Only reflections with <i>l</i> = 3<i>m</i> are allowed in both the obverse and reverse settings; they are one third of the total.',w:['Because the cell is three times larger.','Because there are three twin domains.','Because the crystal is trigonal.'],why:'The R centring condition is −<i>h</i> + <i>k</i> + <i>l</i> = 3<i>m</i>. After the 2-fold it becomes <i>h</i> − <i>k</i> + <i>l</i> = 3<i>m</i>. Both hold only if <i>l</i> = 3<i>m</i>.'},
+ {t:'The obliquity of a twin is',a:'the angular misfit between the twin lattice and the crystal lattice.',w:['the twin fraction expressed in degrees.','the angle between the twin axis and the composition plane.','the angle between two unit-cell axes.'],why:'It quantifies how far the twin operation is from being a symmetry operation of the lattice. Zero means exact, a few degrees means the spots split visibly at high angle.'},
+ {task:'Start from <b>Monoclinic β = 90.4°</b> and change β until the lab classes the twin as <b>Non-merohedral</b>.',check:()=>{const a=S.an;return a&&a.cls.k==='n'?{ok:true}:{ok:false,msg:'Now: '+(a?a.cls.t:'-')+'. Increase β further, or try a value that is not close to a simple fraction.'};},why:'The class depends on how well the twin matrix fits a simple matrix; between a few degrees of obliquity and complete mismatch there is no sharp line, only a point where integration programs stop coping.'},
+ {t:'Why are pseudo-merohedral twins particularly easy to miss?',a:'Everything can be indexed with one lattice, the splitting is below the spot size at low angle, and the cell is nearly of higher symmetry, so the data look almost fine.',w:['They always give weak data.','They have a twin fraction of exactly 0.5.','They only occur for centrosymmetric structures.'],why:'The pattern seems to need only one orientation matrix. Warning signs (poor merging statistics, odd intensity statistics, bad R factors) tend to be the only clue; lesson 8 collects them.'}
+]});
+})();
+
+/* ===== Lesson 5: which twin laws are possible? (lattice vs crystal symmetry) ===== */
+(function(){
+const hmT=s=>s.replace(/-(\d)/g,'$1̅');
+const V={pg:PGS.findIndex(p=>p.n==='3'),lat:'P',res:null};
+const centro=pg=>closure(pg.g.map(k=>G_[k])).some(m=>key3(m)===key3(G_.inv));
+LESSONS.push({id:'L5',title:'Which twin laws are possible?',blurb:'Lattice symmetry versus crystal symmetry',
+build(art){
+ el('div','prose',`<h3>Twinning by merohedry: the lattice is more symmetric than the crystal</h3>
+<p>Every lattice has a point group of its own, its <b>holohedry</b> (the lattice symmetry: 2/m, mmm, 4/mmm, 6/mmm, m3m, ...). The <i>crystal</i> has a point group <b>G</b> that is a subgroup of the holohedry <b>H</b>: the atoms in the cell remove some of the lattice's symmetry. Operations that are in <b>H</b> but not in <b>G</b> map the lattice onto itself but not the structure. Each of them is a possible <b>twin law of exact lattice coincidence</b> (merohedry). The distinct twin orientations correspond to the cosets of <b>G</b> in <b>H</b>, and their number is the index [<b>H</b> : <b>G</b>].</p>
+<p>Not every such twin is <i>visible</i>. Intensities always obey the Laue symmetry (the point group of the crystal plus inversion, because of Friedel's law). If a twin operation is itself part of the Laue group, then I(<b>h</b>) = I(<b>Th</b>) for every reflection, and the twin domains give <i>identical</i> intensities. Such a twin cannot be recognised or refined from the intensities alone. A common example is the inversion twin of a non-centrosymmetric crystal: it matters only through anomalous scattering (the Flack parameter).</p>
+<div class="callout warn"><b class="t">Space groups of molecular crystals</b>The most common groups (P2<sub>1</sub>/c, P<span style="text-decoration:overline">1</span>, C2/c, P2<sub>1</sub>2<sub>1</sub>2<sub>1</sub>, Pbca) all have a crystal class equal to the lattice holohedry (or differ from it only by Friedel's law). Merohedral twinning is therefore <i>not</i> available to them. They twin by <b>pseudo</b>-merohedry or by non-merohedry (lessons 3 and 4), or by an inversion twin, which cannot be seen in the intensities. Merohedral twins turn up mainly in the trigonal, hexagonal, tetragonal and cubic systems.</div>
+<p>Choose a point group below. The table lists every possible twin operation and whether it can show up in the intensities.</p>`,art);
+ const lab=el('section','lab','<h3>Twin laws from lattice and crystal symmetry</h3>',art);
+ const ctl=el('div','row',null,lab);
+ const sel=el('select',null,null,ctl);PGS.forEach((p,i)=>{const o=el('option',null,hmT(p.n)+'  ('+p.s+')',sel);o.value=i;});sel.value=V.pg;
+ const lsel=el('select',null,null,ctl);[['P','Lattice type: hexagonal P'],['R','Lattice type: rhombohedral R']].forEach(x=>{el('option',null,x[1],lsel).value=x[0];});
+ const tl=tiles(lab,['Crystal point group','Lattice holohedry','Twin orientations [H : G]','Distinguishable in intensity']);
+ const out=el('div',null,null,lab);
+ function show(){
+  const pg=PGS[V.pg];lsel.style.display=pg.s==='trigonal'?'':'none';
+  const r=V.res=cosetAnalysis(pg,V.lat);
+  const vis=r.classes;
+  tl.set(0,hm(pg.n)+' <span class="sub">('+r.G+' ops)</span>');tl.set(1,hm(r.hol)+' <span class="sub">('+r.H+' ops)</span>');tl.set(2,String(r.index),r.index>1?'hot':'');
+  tl.set(3,r.index===1?'–':(vis?(vis+1)+' intensity sets ('+vis+' visible twin law'+(vis>1?'s':'')+')':'none (all invisible)'),vis?'good':'');
+  if(!r.cosets.length){out.innerHTML='<div class="callout"><b class="t">No merohedral twin law</b>The point group of the crystal is the same as the holohedry of its lattice, so no operation maps the lattice onto itself without also being a symmetry of the crystal. Twinning is still possible, but only by <b>pseudo-merohedry</b> (if the metric happens to be more symmetric than the structure) or <b>non-merohedry</b>.</div>';return;}
+  let h='<table class="tbl"><thead><tr><th>#</th><th>Simplest twin element</th><th>Equivalent descriptions</th><th>Seen in intensities? (class)</th></tr></thead><tbody>';
+  r.cosets.forEach((c,i)=>{const alt=[...new Set(c.all.map(o=>o.desc.replace(/<\/?b>/g,'')))].slice(0,5).join('; ');
+    h+='<tr><td>'+(i+1)+'</td><td>'+c.desc.desc+'</td><td class="sub">'+alt+'</td><td>'+(c.invisible?'<span class="cls p">No</span> <span class="sub">'+(c.desc.sym==='-1'||c.all.some(o=>o.sym==='-1')?'inversion twin: only anomalous differences (Flack)':'inside the Laue group')+'</span>':'<span class="cls r">Yes</span> <b>'+c.cls+'</b>')+'</td></tr>';});
+  out.innerHTML=h+'</tbody></table><p class="sub">Equivalent descriptions are the other operations of the same coset: they produce the same twin orientation. Visible operations with the same letter give identical intensities. The domain with identity orientation is the untwinned crystal.</p>';}
+ sel.addEventListener('change',()=>{V.pg=+sel.value;show();});lsel.addEventListener('change',()=>{V.lat=lsel.value;show();});
+ show();
+},
+quiz:[
+ {t:'A crystal is P2<sub>1</sub>/c (point group 2/m, monoclinic lattice). Is twinning by merohedry possible?',a:'No. The crystal class already equals the holohedry of a monoclinic lattice. Only pseudo-merohedral or non-merohedral twinning can occur.',w:['Yes, by a 2-fold axis along <i>a</i>.','Yes, by a 3-fold axis.','Yes, but only with <i>x</i> = 0.5.'],why:'There is no lattice symmetry left over. If β ≈ 90°, the lattice has <i>approximate</i> orthorhombic symmetry, which allows a 2-fold about <i>a</i> or <i>c</i> as a pseudo-merohedral twin law.'},
+ {t:'An inversion twin in a non-centrosymmetric structure usually cannot be detected from the intensities alone because',a:'inversion is in the Laue group, so I(<b>h</b>) = I(−<b>h</b>) in both domains.',w:['the domains have different cells.','the twin fraction is always 0.5.','inversion is not a lattice symmetry.'],why:'Friedel\'s law makes all intensities centrosymmetric. Only anomalous scattering (f″ ≠ 0) lifts it: the Flack parameter measures the fraction of the inverted domain.'},
+ {task:'Choose a <b>non-centrosymmetric</b> point group with at least one merohedral twin law, where <b>every</b> twin law is invisible in the intensities.',check:()=>{const pg=PGS[V.pg],r=V.res;return r&&!centro(pg)&&r.cosets.length>0&&r.cosets.every(c=>c.invisible)?{ok:true}:{ok:false,msg:centro(pg)?'This group is centrosymmetric. Try a group without inversion.':(r&&r.cosets.length?'At least one twin law is visible in the intensities.':'No twin law here at all.')};},why:'Examples are 1, 2, m, 222 and mm2: their Laue group is the holohedry, so only the inversion twin exists, visible only through anomalous scattering.'},
+ {t:'For which type of crystal does merohedral twinning with <i>visible</i> intensity effects typically arise?',a:'Crystal classes of lower symmetry than their lattice, such as trigonal or tetragonal ones with hexagonal or tetragonal lattices.',w:['All triclinic crystals.','All crystals with centring.','Only crystals with no inversion centre.'],why:'Visible twin laws need H larger than the Laue group of G. For tetragonal 4 or 4/m (holohedry 4/mmm) the 2-fold axes along <i>a</i> are available; for trigonal groups on a hexagonal lattice the 2-fold axes perpendicular to <i>c</i>.'},
+ {t:'A crystal of an enantiopure chiral compound has point group 222. What twinning by merohedry is possible?',a:'None that is visible. The only coset is the inversion coset, and it would also invert the molecules.',w:['Twinning by a 4-fold axis.','Twinning by a mirror plane.','Twinning by a 3-fold axis.'],why:'The holohedry mmm equals the Laue group of 222, so there is nothing left over. For an enantiopure compound the inversion coset is also chemically impossible.'}
+]});
+})();
+
+/* ===== Lesson 6: what twinning does to the intensities ===== */
+(function(){
+const A={I1:80,I2:20,x:0.3,sig:2};
+const B={x:0.5,cent:false,N:4000,st:null};
+function erf(x){const s=x<0?-1:1;x=Math.abs(x);const t=1/(1+0.3275911*x),y=1-(((((1.061405429*t-1.453152027)*t)+1.421413741)*t-0.284496736)*t+0.254829592)*t*Math.exp(-x*x);return s*y;}
+const amp=x=>Math.sqrt((1-x)*(1-x)+x*x)/Math.max(1e-6,1-2*x);
+function gen(){
+  const r=mulberry(20261205),N=B.N,one=()=>B.cent?Math.pow(gauss(r),2):-Math.log(1-r());
+  const J=[],L=[];const mix=()=>(1-B.x)*one()+B.x*one();
+  for(let i=0;i<N;i++)J.push(mix());
+  for(let i=0;i<N;i++){const a=mix(),b=mix();L.push(Math.abs((a-b)/(a+b)));}
+  const m=J.reduce((s,v)=>s+v,0)/N,z=J.map(v=>v/m).sort((p,q)=>p-q),I2=J.reduce((s,v)=>s+v*v,0)/N/(m*m),ml=L.reduce((s,v)=>s+v,0)/N,eb=z.reduce((s,v)=>s+Math.abs(v-1),0)/N;
+  B.st={z,L:L.sort((p,q)=>p-q),I2,ml,eb};}
+LESSONS.push({id:'L6',title:'What twinning does to intensities',blurb:'Sums, detwinning limits and intensity statistics',
+build(art){
+ el('div','prose',`<h3>Reflections that are secretly sums</h3>
+<p>For a pair of reflections <b>h</b><sub>1</sub> and <b>h</b><sub>2</sub> = <b>T</b><b>h</b><sub>1</sub> that fall on the same spot, the observed intensities are mixtures of the two true ones:</p>
+<div class="eq"><i>J</i><sub>1</sub> = (1 − <i>x</i>) <i>I</i><sub>1</sub> + <i>x</i> <i>I</i><sub>2</sub> &nbsp;&nbsp;&nbsp; <i>J</i><sub>2</sub> = <i>x</i> <i>I</i><sub>1</sub> + (1 − <i>x</i>) <i>I</i><sub>2</sub></div>
+<p>The effect is to <b>push the two intensities towards each other</b>. If <i>x</i> is known, they can be recovered by <b>detwinning</b>, <i>I</i><sub>1</sub> = [(1 − <i>x</i>) <i>J</i><sub>1</sub> − <i>x</i> <i>J</i><sub>2</sub>] / (1 − 2<i>x</i>), but the noise is magnified by the same denominator. At <i>x</i> = 0.5 the two measurements are identical and the information is lost for good: the structure must then be refined against the twinned data, calculating <i>I</i><sub>c</sub> = (1 − <i>x</i>) <i>I</i><sub>c</sub>(<b>h</b>) + <i>x</i> <i>I</i><sub>c</sub>(<b>Th</b>) for each reflection.</p>`,art);
+ const labA=el('section','lab','<h3>A pair of overlapped reflections</h3><p class="lead">Choose two true intensities and a twin fraction. The bars show what the detector reports, and what detwinning recovers.</p>',art);
+ const gA=el('div','labgrid',null,labA),sA=el('div','side',null,gA),pA=el('div','plots',null,gA);
+ const tA=tiles(sA,['Observed ratio J₁ : J₂','σ amplification on detwinning']);
+ let cA,cA2;
+ const upA=()=>{cA.redraw();cA2.redraw();const J1=(1-A.x)*A.I1+A.x*A.I2,J2=A.x*A.I1+(1-A.x)*A.I2;
+   tA.set(0,(J1/Math.max(J2,1e-9)).toFixed(2)+' : 1 <span class="sub">(true '+(A.I1/Math.max(A.I2,1e-9)).toFixed(2)+' : 1)</span>');tA.set(1,A.x>=0.495?'∞':'× '+amp(A.x).toFixed(2),amp(A.x)>3?'badt':amp(A.x)>1.5?'hot':'good');};
+ slider(sA,{label:'True intensity I₁',min:0,max:100,step:1,value:A.I1,fmt:v=>String(v),on:v=>{A.I1=v;upA();}});
+ slider(sA,{label:'True intensity I₂',min:0,max:100,step:1,value:A.I2,fmt:v=>String(v),on:v=>{A.I2=v;upA();}});
+ slider(sA,{label:'Twin fraction x',min:0,max:0.5,step:0.01,value:A.x,fmt:v=>v.toFixed(2),on:v=>{A.x=v;upA();}});
+ const two=el('div','two',null,pA);
+ cA=makeCanvas(two,260,(c,w,h,P)=>{const J1=(1-A.x)*A.I1+A.x*A.I2,J2=A.x*A.I1+(1-A.x)*A.I2;
+   const fr=frame(c,w,h,P,{x0:0,x1:4,y0:0,y1:110,L:40,B:30,xticks:[],yticks:[0,50,100],xf:v=>v});
+   const bars=[[0.25,A.I1,P.acc,'true I₁'],[0.95,A.I2,P.acc2,'true I₂'],[2.15,J1,P.acc,'observed J₁'],[2.85,J2,P.acc2,'observed J₂']];
+   bars.forEach(b=>{c.fillStyle=b[2]+(b[3][0]==='t'?'55':'cc');c.strokeStyle=b[2];c.lineWidth=1.5;const x=fr.X(b[0]),y=fr.Y(b[1]),bw=fr.X(0.6)-fr.X(0);c.fillRect(x,y,bw,fr.Y(0)-y);c.strokeRect(x,y,bw,fr.Y(0)-y);txt(c,b[3],x+bw/2,fr.Y(0)+14,P.mut,'center','11px system-ui');});
+   fr.end();});
+ cA2=makeCanvas(two,260,(c,w,h,P)=>{const fr=frame(c,w,h,P,{x0:0,x1:0.5,y0:1,y1:12,L:40,B:34,xl:'twin fraction x',yl:'σ amplification',xf:v=>v.toFixed(1)});
+   curve(c,x=>Math.min(12,amp(x)),fr,0,0.4999,P.acc,2.4);dot(c,fr.X(A.x),fr.Y(Math.min(12,amp(A.x))),6,P.acc2,P.bg);fr.end();});
+ upA();
+ el('div','prose',`<h3>Recognising twinning in the intensity statistics</h3>
+<p>The mixing also changes the <i>distribution</i> of intensities. Averages of two independent reflections vary less than single reflections: fewer very strong and very weak ones. Programs test this in several ways. The simplest are the second moment <i>⟨I²⟩/⟨I⟩²</i> (2.0 for untwinned acentric data, 3.0 for centric, falling to 1.5 or 2.0 for perfect twins), the cumulative distribution <i>N</i>(<i>z</i>) of normalised intensities, and the <b>|<i>L</i>| test</b> of Padilla and Yeates, which uses <i>L</i> = (<i>I</i><sub>1</sub> − <i>I</i><sub>2</sub>) / (<i>I</i><sub>1</sub> + <i>I</i><sub>2</sub>) for pairs of <i>neighbouring</i> reflections that are <i>not</i> related by the twin law. It is robust against some of the problems of the older tests (pseudo-translation, for example) because the pairs are local. Untwinned data give ⟨|<i>L</i>|⟩ = 0.5, a perfect twin 0.375.</p>`,art);
+ const labB=el('section','lab','<h3>Simulated intensity statistics</h3><p class="lead">4000 random reflections with Wilson statistics (fixed random numbers), mixed with their twin partners.</p>',art);
+ const gB=el('div','labgrid',null,labB),sB=el('div','side',null,gB),pB=el('div','plots',null,gB);
+ const tB=tiles(sB,['⟨I²⟩/⟨I⟩²','⟨|L|⟩','⟨|E²−1|⟩']);
+ let c1,c2;const upB=()=>{gen();c1.redraw();c2.redraw();const s=B.st;
+   tB.set(0,s.I2.toFixed(2)+'<span class="sub"> ('+(B.cent?'3.00 / 2.00':'2.00 / 1.50')+')</span>');tB.set(1,s.ml.toFixed(3)+'<span class="sub"> (0.500 / 0.375)</span>');tB.set(2,s.eb.toFixed(3)+'<span class="sub"> ('+(B.cent?'0.968':'0.736')+' / '+(B.cent?'0.736':'0.541')+')</span>');};
+ slider(sB,{label:'Twin fraction x',min:0,max:0.5,step:0.01,value:B.x,fmt:v=>v.toFixed(2),on:v=>{B.x=v;upB();}});
+ checkbox(sB,'Centric reflections (centrosymmetric structure)',B.cent,v=>{B.cent=v;upB();});
+ el('p','sub','In brackets: expected values for untwinned / perfectly twinned data. The |L| test reference values are for acentric data.',sB);
+ const two2=el('div','two',null,pB);
+ c1=makeCanvas(two2,300,(c,w,h,P)=>{const s=B.st;if(!s)return;const fr=frame(c,w,h,P,{x0:0,x1:3,y0:0,y1:1,L:40,B:34,xl:'z = I/⟨I⟩',yl:'N(z)',xf:v=>v});
+   curve(c,z=>1-Math.exp(-z),fr,0,3,P.mut,1.4,[5,4]);curve(c,z=>erf(Math.sqrt(z/2)),fr,0,3,P.c3,1.4,[5,4]);curve(c,z=>1-(1+2*z)*Math.exp(-2*z),fr,0,3,P.ok,1.4,[5,4]);
+   const p=[];const n=s.z.length;for(let i=0;i<n;i+=8)p.push([fr.X(Math.min(3,s.z[i])),fr.Y(i/n)]);poly(c,p,P.acc2,2.6);fr.end();
+   legend(c,[['data',P.acc2],['acentric',P.mut],['centric',P.c3],['twin',P.ok]],48,h-8-0);});
+ c2=makeCanvas(two2,300,(c,w,h,P)=>{const s=B.st;if(!s)return;const fr=frame(c,w,h,P,{x0:0,x1:1,y0:0,y1:1,L:40,B:34,xl:'|L|',yl:'N(|L|)',xf:v=>v});
+   curve(c,l=>l,fr,0,1,P.mut,1.4,[5,4]);curve(c,l=>(3*l-l*l*l)/2,fr,0,1,P.ok,1.4,[5,4]);
+   const p=[];const n=s.L.length;for(let i=0;i<n;i+=8)p.push([fr.X(s.L[i]),fr.Y(i/n)]);poly(c,p,P.acc2,2.6);fr.end();
+   legend(c,[['data',P.acc2],['untwinned',P.mut],['perfect twin',P.ok]],48,h-8);});
+ upB();
+ el('div','callout',`<b class="t">Caution</b>Statistics are only <i>hints</i>. Real data show deviations from Wilson behaviour (pseudo-translation, heavy atoms on special positions, small crystals, weak high-angle data) that mimic or hide twinning. Use them to raise a suspicion, then test the hypothesis by refining with the twin law and checking whether <i>R</i> factors fall and the twin fraction is significantly different from zero.`,art);
+},
+quiz:[
+ {t:'At <i>x</i> = 0.5 and an exactly coincident twin, can the individual intensities of the two domains be recovered by detwinning?',a:'No: both observed intensities are equal, so the information is lost. The structure must be refined against the twinned data.',w:['Yes, with a longer exposure.','Yes, if the crystal is large enough.','Yes, but only for the strong reflections.'],why:'The denominator (1 − 2<i>x</i>) goes to zero. In practice detwinning is unreliable above <i>x</i> of about 0.4 and refinement with the twin law is preferred anyway.'},
+ {task:'In the second lab set the twin fraction so that ⟨I²⟩/⟨I⟩² for <b>acentric</b> data is below <b>1.6</b>.',check:()=>{const s=B.st;return s&&!B.cent&&s.I2<1.6?{ok:true}:{ok:false,msg:B.cent?'Untick the centric box first.':'It is '+(s?s.I2.toFixed(2):'–')+'. Raise the twin fraction towards 0.5.'};},why:'The second moment is 2 − 2<i>x</i>(1 − <i>x</i>) for acentric data, giving 2.0 at <i>x</i> = 0 and 1.5 at <i>x</i> = 0.5.'},
+ {t:'The |<i>L</i>| test is calculated from pairs of reflections that are',a:'near each other in reciprocal space but not related by the twin law.',w:['related by the twin law.','Friedel pairs.','equivalent by crystal symmetry.'],why:'Neighbouring reflections are independent unless the crystal is twinned: twinning averages each with its own twin partner, which makes the two intensities of a pair more similar, and ⟨|<i>L</i>|⟩ falls from 0.50 towards 0.375.'},
+ {t:'A merohedrally twinned data set with <i>x</i> close to 0.5 is merged in its true (lower) Laue group. <i>R</i><sub>int</sub> is',a:'deceptively low, because reflections related by the twin law have almost the same intensity.',w:['very high, as for a wrong space group.','undefined.','exactly 0.5.'],why:'Merging looks perfect in the false, higher symmetry too. This is why a very low <i>R</i><sub>int</sub> in a high-symmetry group, together with a structure that will not solve or refine, is a classic sign of perfect twinning.'},
+ {t:'Why does the amplification of noise on detwinning matter for the choice of refinement strategy?',a:'It shows that for large <i>x</i> it is better to keep the twinned intensities and put the twin law into the structure-factor calculation.',w:['It proves that large twin fractions cannot occur.','It means detwinning is always the best option.','It only matters for centrosymmetric crystals.'],why:'Refinement against the mixed intensities uses the data as measured, with their own uncertainties. Detwinning first would inflate the errors.'}
+]});
+})();
+
+/* ===== Lesson 7: where do twins come from? ===== */
+(function(){
+const V={n:14,d:12,seed:7,oris:null,seeds:null,st:{x:0,n:0}};
+function mkSeeds(){const r=mulberry(V.seed*977+13);V.seeds=[];for(let i=0;i<V.n;i++)V.seeds.push({x:r(),y:r(),o:r()<0.5?0:1});if(V.seeds.length>1&&V.seeds.every(s=>s.o===V.seeds[0].o))V.seeds[0].o=1-V.seeds[0].o;}
+LESSONS.push({id:'L7',title:'Where do twins come from?',blurb:'Growth, transformation and mechanical twinning',
+build(art){
+ el('div','prose',`<h3>Four common routes to a twinned crystal</h3>
+<ul><li><b>Growth twins.</b> A mistake at nucleation, or on a growing face, places the next layer in the twin orientation. Likely when the structure is <i>pseudo-symmetric</i> (the same layer can sit on a surface in two almost equivalent ways), and favoured by fast crystallisation and high supersaturation. Re-entrant angles and notched crystals are tell-tale signs.</li>
+<li><b>Transformation twins.</b> The crystal grew in a higher-symmetry phase and was then cooled through a phase transition into a lower-symmetry phase. The low-symmetry phase can arise in several equivalent orientations (the number is the index of the subgroup), and different regions of the crystal pick different ones. This is very common when crystals are flash-cooled in a cryostream, or when a room-temperature phase is lost on cooling.</li>
+<li><b>Mechanical (deformation) twins.</b> Pressure, cutting, scratching or even the pick-up needle can slide a block of a soft molecular crystal into twin orientation.</li>
+<li><b>Solvent loss or solid-state reaction.</b> A single-crystal-to-single-crystal change can fracture the crystal into domains of related orientation.</li></ul>
+<p>The consequence for you: the twin fraction <i>x</i> is a property of the individual sample and its history, not of the compound. Another crystal from the same vial can have a different <i>x</i>, or none at all.</p>
+<div class="callout"><b class="t">Practical hints</b>Look at the crystal between crossed polarisers: a twin often extinguishes in parts. Try other crystals, cut a fragment, grow more slowly, change solvent, or collect at a temperature above the transition. If you cannot avoid the twin, it can be handled in processing and refinement, which is the topic of the next stage of this app.</div>
+<p>The lab simulates a transformation twin: a crystal that grew with a square-ish lattice distorts on cooling, and the long axis may point along <i>x</i> (blue) or along <i>y</i> (orange). Each nucleation site picks one at random.</p>`,art);
+ const lab=el('section','lab','<h3>A transformation-twinned crystal</h3>',art);
+ const grid=el('div','labgrid',null,lab),side=el('div','side',null,grid),plots=el('div','plots',null,grid);
+ const tl=tiles(side,['Domains','Twin fraction x (minor)']);
+ let cv;
+ const upd=()=>{cv.redraw();tl.set(0,String(V.n));const x=Math.min(V.st.x,1-V.st.x);tl.set(1,x.toFixed(2),x>0.4?'hot':'');};
+ slider(side,{label:'Nucleation sites (domains)',min:2,max:60,step:1,value:V.n,fmt:v=>String(v),on:v=>{V.n=v;mkSeeds();upd();}});
+ slider(side,{label:'Lattice distortion',min:0,max:30,step:1,value:V.d,fmt:v=>v+' %',on:v=>{V.d=v;upd();}});
+ button(el('div','row',null,side),'Cool the crystal again (new random outcome)',()=>{V.seed++;mkSeeds();upd();});
+ el('p','sub','A small distortion means the two orientations are almost the same lattice: the twin is pseudo-merohedral and hard to see. A large distortion makes the domain boundaries obvious.',side);
+ mkSeeds();
+ cv=makeCanvas(plots,420,(c,w,h,P)=>{
+  const s=11,A=s*(1+V.d/200),Bb=s*(1-V.d/200),pad=0;
+  const near=(x,y)=>{let bi=0,bd=1e18;for(let i=0;i<V.seeds.length;i++){const q=V.seeds[i],dx=q.x*w-x,dy=q.y*h-y,d=dx*dx+dy*dy;if(d<bd){bd=d;bi=i;}}return V.seeds[bi].o;};
+  let cnt=[0,0];
+  for(let o=0;o<2;o++){const sx=o===0?A:Bb,sy=o===0?Bb:A;c.fillStyle=o===0?P.acc:P.acc2;
+    for(let y=sy/2;y<h;y+=sy)for(let x=sx/2;x<w;x+=sx){if(near(x,y)!==o)continue;cnt[o]++;if(o===0)c.fillRect(x-A*0.34,y-Bb*0.22,A*0.68,Bb*0.44);else c.fillRect(x-Bb*0.22,y-A*0.34,Bb*0.44,A*0.68);}}
+  V.st={x:cnt[1]/Math.max(1,cnt[0]+cnt[1])};
+  c.strokeStyle=P.fg+'55';c.lineWidth=1;
+  txt(c,'orientation 1: long axis along x',10,18,P.acc);txt(c,'orientation 2: long axis along y',w-10,18,P.acc2,'right');
+ });
+ upd();
+},
+quiz:[
+ {t:'A crystal is flash-cooled and then shows a twinned pattern, although it was single at room temperature. The most likely cause is',a:'a transformation twin formed on passing through a phase transition.',w:['a growth twin that appeared during cooling.','radiation damage.','a mechanical twin produced by the laser.'],why:'A phase transition to a lower symmetry can give several equivalent orientation variants; different regions choose different variants.'},
+ {t:'Two crystals from the same vial give twin fractions of 0.05 and 0.42. This shows that',a:'the twin fraction depends on how each individual crystal formed and was treated.',w:['one of the two data sets must be wrong.','the compound has two polymorphs.','the twin law is different in the two crystals.'],why:'The twin law is a property of the structure (and its pseudo-symmetry); the fraction records the history of one sample. Choosing the crystal with the smallest <i>x</i> often saves a lot of work.'},
+ {task:'Produce a crystal whose <b>minor domain fraction is between 0.40 and 0.60</b> using the sliders and the re-cool button.',check:()=>{const x=Math.min(V.st.x,1-V.st.x);return x>=0.4?{ok:true}:{ok:false,msg:'The minor fraction is '+x.toFixed(2)+'. Add more domains or cool again for a different outcome.'};},why:'With many domains the fractions average towards 50:50; with few domains one orientation often dominates. The fraction cannot be controlled directly.'},
+ {t:'A high-temperature phase has symmetry of order 8 and the low-temperature phase is a subgroup of order 2. How many orientation variants (domain types) can form?',a:'4.',w:['2.','8.','16.'],why:'The number of variants is the index of the subgroup in the parent group: 8 / 2 = 4. (Compare lesson 5: the cosets of G in H.)'},
+ {t:'Which clue most suggests a <i>growth</i> twin rather than a transformation twin?',a:'A re-entrant angle on a crystal grown at constant temperature.',w:['Appearance only after flash-cooling.','Reversibility on warming.','Many small domains throughout the crystal.'],why:'Growth twins have a macroscopic composition plane and re-entrant faces. Transformation twins are fine-grained and temperature dependent.'}
+]});
+})();
+
+/* ===== Lesson 8: spotting twinning in practice ===== */
+(function(){
+const SIGNS=[
+ ['Spots look split, streaked or doubled on the diffraction images',3],
+ ['The indexing program leaves a sizeable fraction of strong spots unindexed',3],
+ ['The cell metric is more symmetric than the symmetry found (β ≈ 90°, a ≈ b, α ≈ γ ≈ 90°, ...)',2],
+ ['<i>R</i><sub>int</sub> is as good in a higher Laue group as in the true one, but the structure does not solve in the higher group',2],
+ ['Intensity statistics look "too regular": ⟨I²⟩/⟨I⟩² well below 2, ⟨|L|⟩ below 0.45',3],
+ ['<i>R</i><sub>1</sub> stays high (&gt; 0.15) for a clean-looking, chemically sensible model',2],
+ ['The weakest reflections have <i>F</i><sub>o</sub><sup>2</sup> much larger than <i>F</i><sub>c</sub><sup>2</sup>',3],
+ ['Large unexplained difference peaks or holes near the molecules, or negative atoms',1],
+ ['The Flack parameter is near 0.5 with a small standard uncertainty',2],
+ ['The crystal looks notched, has re-entrant angles or extinguishes only partly between crossed polarisers',1]];
+const sel=new Set();
+LESSONS.push({id:'L8',title:'Spotting twinning in practice',blurb:'Warning signs and case files',
+build(art){
+ el('div','prose',`<h3>Twinning leaves fingerprints</h3>
+<p>No single symptom proves twinning, and most twins show several. The sequence below is a sensible order of checks, from cheap to expensive:</p>
+<ol class="steps"><li><b>Look at the images.</b> Split or elongated spots at high angle, and lines of spots that do not belong to the main lattice, point to pseudo-merohedral or non-merohedral twinning.</li>
+<li><b>Look at the cell.</b> Is any angle close to 90° or 120°, any pair of axes nearly equal, or the volume approximately a simple multiple of another cell? Metric pseudo-symmetry is the pre-condition for pseudo-merohedral twinning.</li>
+<li><b>Look at the merging statistics</b> in the lower and the higher Laue group, and at the intensity statistics (lesson 6).</li>
+<li><b>Look at the solution and refinement</b>: high <i>R</i><sub>1</sub> with a sensible model, <i>F</i><sub>o</sub> ≫ <i>F</i><sub>c</sub> for weak reflections, a Flack parameter near 0.5.</li>
+<li><b>Test the hypothesis.</b> Search for twin laws with a program that does so (PLATON's TwinRotMat, ROTAX, CELL_NOW and XPREP are common choices), add the law to the refinement and see whether <i>R</i> falls and <i>x</i> is significantly non-zero.</li></ol>
+<div class="callout warn"><b class="t">Do not over-interpret</b>A refinable twin fraction of 0.03(2) is not a twin. Equally, a twin law that drops <i>R</i><sub>1</sub> from 0.12 to 0.08 and gives <i>x</i> = 0.30(1) very likely is one. Wrongly assigned twin laws can improve <i>R</i> factors by adding parameters, so check that the law makes <i>crystallographic</i> sense (a symmetry of the lattice) and that the structure itself improves.</div>`,art);
+ const lab=el('section','lab','<h3>How suspicious should you be?</h3><p class="lead">Tick the warning signs you see in your data. The score is a rough guide, not a test.</p>',art);
+ const bx=el('div',null,null,lab);
+ const meter=el('div','read',null,lab),bar=el('div','bar',null,lab),bi=el('i',null,null,bar);
+ const upd=()=>{let s=0;sel.forEach(i=>s+=SIGNS[i][1]);const m=SIGNS.reduce((a,b)=>a+b[1],0),lvl=s>=10?'very likely twinned':s>=6?'twinning is plausible: test it':s>=3?'be watchful':'nothing alarming';
+   meter.innerHTML='Score <b>'+s+'</b>: '+lvl;bi.style.width=Math.min(100,s/12*100)+'%';bi.style.background=s>=10?'var(--bad)':s>=6?'var(--acc2)':'var(--acc)';};
+ SIGNS.forEach((x,i)=>{checkbox(bx,x[0],sel.has(i),v=>{v?sel.add(i):sel.delete(i);upd();});});
+ upd();
+ el('div','prose',`<h3>Case files</h3><p>The questions below are short case studies. Choose the most likely explanation. Wrong answers cost nothing.</p>`,art);
+},
+quiz:[
+ {t:'<b>Case 1.</b> Monoclinic cell with β = 90.3°. <i>R</i><sub>int</sub> is 0.06 in 2/<i>m</i> and 0.07 in <i>mmm</i>. The structure solves in P2<sub>1</sub>/<i>c</i> but <i>R</i><sub>1</sub> stalls at 0.25, and <i>F</i><sub>o</sub><sup>2</sup> ≫ <i>F</i><sub>c</sub><sup>2</sup> for the weakest reflections. ⟨|<i>L</i>|⟩ = 0.41.',a:'A pseudo-merohedral twin (monoclinic, β ≈ 90°) with a 2-fold twin axis along <i>a</i> or <i>c</i>.',w:['A true orthorhombic crystal whose β is a measurement error.','Disorder of one phenyl group.','Radiation damage during the collection.'],why:'Near-orthorhombic metric, similar merging in both groups, and intensity statistics pulled towards the twinned values all point the same way. Refine with the twin matrix (lesson 2) and a free twin fraction.'},
+ {t:'<b>Case 2.</b> A light-atom chiral structure in P2<sub>1</sub>2<sub>1</sub>2<sub>1</sub> solves and refines well (<i>R</i><sub>1</sub> = 0.04), but the Flack parameter is 0.49(6) with Cu radiation.',a:'An inversion twin (or a racemic mixture of non-centrosymmetric crystals): refine the Flack parameter as a twin fraction.',w:['A merohedral twin by a 4-fold axis.','Missing data; collect more.','A non-merohedral twin with two lattices.'],why:'The structure is right but its handedness is half and half. If the compound is meant to be enantiopure, this also means the sample is racemic or the assignment is unreliable.'},
+ {t:'<b>Case 3.</b> The indexing program finds a good cell for 65 % of the strong spots. The unindexed spots can be indexed with a second orientation matrix related to the first by a 180° rotation. Some reflections of the two lattices lie almost on top of one another.',a:'A non-merohedral twin: integrate both lattices and treat the overlaps explicitly (an HKLF 5-type reflection file).',w:['A single crystal with a large unit cell.','Ice rings from the cryostream.','A merohedral twin that needs only a twin matrix.'],why:'Two independent orientation matrices are the signature of non-merohedral twinning. The reflections that overlap need to be flagged and shared between the domains.'},
+ {t:'<b>Case 4.</b> A trigonal cell (hexagonal metric), Laue group <span style="text-decoration:overline">3</span>. <i>R</i><sub>int</sub> in <span style="text-decoration:overline">3</span>: 0.045. In 6/<i>mmm</i>: 0.048. ⟨I²⟩/⟨I⟩² = 1.55. The structure does not solve in any trigonal space group.',a:'A merohedral twin with a 2-fold axis perpendicular to <i>c</i>, with <i>x</i> close to 0.5.',w:['The crystal really is hexagonal 6/<i>mmm</i>.','An inversion twin only.','Pseudo-translation.'],why:'With <i>x</i> ≈ 0.5 the data appear to have higher symmetry and look "perfect" in it. Lesson 5 shows that a 2-fold axis perpendicular to <i>c</i> is a visible twin law for <span style="text-decoration:overline">3</span> with a hexagonal lattice.'},
+ {t:'<b>Case 5.</b> The cell is monoclinic with c ≈ 1.44a and β ≈ 100°. Reflections with <i>h</i> even are strong and sharp; those with <i>h</i> odd are weak and have odd shapes. The structure solves only in a doubled cell with poor results.',a:'Reticular twinning (index 2): half of the reflections overlap, half belong to one domain only.',w:['Centring of the lattice.','A modulated structure with satellite reflections.','Merohedral twinning.'],why:'This is the case of the "β = 100°" preset in lesson 4: only reflections with <i>h</i> even coincide. The rest are one-domain reflections that look weak or odd and mimic a superstructure.'}
+]});
+})();
+
+/* ===== Lesson 9: putting it together ===== */
+(function(){
+LESSONS.push({id:'L9',title:'Putting it together',blurb:'One-page summary and the final test',
+build(art){
+ const sb=el('section','lab','<h3>Your progress</h3>',art);
+ const tb=el('table','tbl',null,sb);
+ tb.innerHTML='<thead><tr><th>Lesson</th><th class="c">Questions answered</th><th class="c">Right first time</th></tr></thead>';
+ const bd=el('tbody',null,null,tb);
+ LESSONS.slice(0,8).forEach((L,i)=>{const s=lessonStat(L);el('tr',null,'<td>'+(i+1)+'. '+L.title+'</td><td class="c">'+s.done+' / '+s.n+'</td><td class="c">'+s.first+'</td>',bd);});
+ el('div','prose',`<h3>The whole story</h3>
+<div class="eq"><i>I</i><sub>obs</sub>(<b>h</b>) = (1 − <i>x</i>) <i>I</i><sub>1</sub>(<b>h</b>) + <i>x</i> <i>I</i><sub>2</sub>(<b>M</b><sup>−1</sup><b>h</b>) &nbsp;&nbsp; with &nbsp;&nbsp; <b>M</b> = <b>B</b><sup>−1</sup><b>R</b><b>B</b></div>
+<div class="flow">
+<div><b>What it is</b><br>Domains of one structure related by an operation that belongs to the lattice (or nearly so) but not to the crystal (lesson 1).</div>
+<div><b>How to write it</b><br>As a twin element, or as the matrix <b>M</b> that sends indices of one domain to the other. It depends on the cell (lesson 2).</div>
+<div><b>What it looks like</b><br>Two reciprocal lattices added. Exact overlap, splitting at high angle, partial overlap or separate lattices (lesson 3).</div>
+<div><b>Two numbers classify it</b><br>Twin index <i>n</i> (fraction 1/<i>n</i> overlaps) and obliquity ω (lesson 4).</div>
+<div><b>Which laws exist</b><br>Cosets of the crystal point group in the lattice holohedry. Operations in the Laue group are invisible (lesson 5).</div>
+<div><b>Effect on data</b><br>Intensities are mixed; detwinning amplifies noise; statistics shift (lesson 6).</div>
+<div><b>Origin</b><br>Growth, transformation, mechanical. <i>x</i> belongs to the sample, not the compound (lesson 7).</div>
+<div><b>Recognition</b><br>Images, metric, merging, statistics, refinement behaviour (lesson 8).</div></div>
+<div class="callout"><b class="t">What comes next</b>This tutorial explains <i>what</i> twinning is. The planned extension is the practical part: starting from a processed dataset, finding out whether it is twinned, what type of twinning it is, and what the twin law is, from the reflection data and the orientation matrices.</div>
+<p>Finish with the final test below: eight mixed questions.</p>`,art);
+},
+quiz:[
+ {t:'A twin law is best described as',a:'a symmetry operation of the lattice (or nearly) that is not a symmetry operation of the crystal, relating the orientations of the domains.',w:['any rotation that maps one domain onto the other, whatever the lattice.','a symmetry operation of the crystal structure.','the matrix that converts the unit cell to a supercell.'],why:'Lesson 1.'},
+ {t:'The twin matrix <b>M</b> of a 2-fold twin axis in a monoclinic cell with β = 90.3° compared with β = 90.0° is',a:'almost identical, with small non-zero off-diagonal entries.',w:['completely different.','the identity.','unchanged to all digits.'],why:'Lesson 2.'},
+ {t:'The twin index <i>n</i> = 3 means that',a:'one third of the reflections of each domain overlap with the other.',w:['there are three domains.','the twin fraction is 1/3.','the cell is three times as big.'],why:'Lesson 4.'},
+ {t:'The obliquity of a pseudo-merohedral twin determines',a:'how far apart the spots of the two domains are at high resolution.',w:['the twin fraction.','the space group.','the number of domains.'],why:'Lessons 3 and 4.'},
+ {t:'For a P2<sub>1</sub>/<i>c</i> crystal, which type of twinning is available?',a:'Only pseudo-merohedral, reticular or non-merohedral twinning (the monoclinic lattice has no extra symmetry).',w:['Merohedral twinning by a 4-fold axis.','Merohedral twinning by a 3-fold axis.','None; monoclinic crystals never twin.'],why:'Lesson 5.'},
+ {t:'The best way to deal with a twin with <i>x</i> ≈ 0.45 in refinement is',a:'to refine against the twinned intensities with the twin law and a free twin fraction.',w:['to detwin the data by formula first.','to discard all overlapped reflections.','to merge in a higher Laue group.'],why:'Lesson 6.'},
+ {t:'Two crystals from one batch have very different twin fractions. The simplest explanation is',a:'the twin fraction depends on the history of each crystal, for example how it nucleated or cooled.',w:['the compound has two twin laws.','one crystal is a polymorph.','the diffractometer was misaligned.'],why:'Lesson 7.'},
+ {t:'Which combination is the strongest hint of twinning?',a:'Metric pseudo-symmetry, a high <i>R</i><sub>1</sub> with a good model, and ⟨|<i>L</i>|⟩ well below 0.5.',w:['A large cell and many weak reflections.','A low <i>R</i><sub>int</sub> only.','A high <i>R</i><sub>1</sub> only.'],why:'Lesson 8: several independent indications beat any single one.'}
+]});
+})();
+
+start();
+</script>
+</body>
+</html>
+

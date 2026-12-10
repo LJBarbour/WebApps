@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Reaching equilibrium</title>
+<style>
+:root{--bg:#f1f5fa;--panel:#ffffff;--panel2:#e6eef8;--fg:#13203a;--mut:#41526b;--acc:#1457b8;--acc2:#b4500a;--ok:#13703a;--bad:#b3261e;--line:#bccadd;--grid:#d9e3ef;--hdr:#0f4a96;--hdr2:#0b7a8f;--c3:#6b3fc4;--c4:#12803f;--c5:#c2185b;--okbg:#e2f5e9;--badbg:#fbe6e4;--tipbg:#e8f1fd}
+:root[data-theme=dark]{--bg:#0e131a;--panel:#17202b;--panel2:#212d3c;--fg:#e9eff7;--mut:#adbdd1;--acc:#62b4ff;--acc2:#ffb561;--ok:#79d99a;--bad:#ff9a96;--line:#33445a;--grid:#273445;--hdr:#0c2b57;--hdr2:#0b4a58;--c3:#b99bff;--c4:#6fd69a;--c5:#ff8fb3;--okbg:#14301f;--badbg:#3a1a1a;--tipbg:#172a42}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 system-ui,"Segoe UI",sans-serif}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;padding:10px 18px;background:var(--hdr);color:#fff;min-height:52px}
+header h1{margin:0;font-size:20px;font-weight:600}
+header h1 span{color:#a9d6ff}
+.ver{font-size:12px;opacity:.9;margin-left:8px;font-weight:400}
+.hdr-r{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+header button{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.55)}
+header button:hover{background:rgba(255,255,255,.18);border-color:#fff}
+.pill{background:rgba(255,255,255,.16);padding:3px 11px;border-radius:99px;font-size:13px}
+button,select,input{font:inherit;color:inherit}
+button{background:transparent;border:1px solid var(--line);border-radius:7px;padding:5px 12px;cursor:pointer;color:var(--fg)}
+button:hover{border-color:var(--acc);color:var(--acc)}
+button:disabled{opacity:.55;cursor:default}
+button.on{border-color:var(--acc);color:var(--acc);font-weight:600}
+select{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:4px 6px;color:var(--fg)}
+.shell{display:grid;grid-template-columns:272px minmax(0,1fr);min-height:calc(100vh - 52px)}
+#side{background:var(--panel);border-right:1px solid var(--line);padding:14px 10px;position:sticky;top:0;align-self:start;height:calc(100vh - 52px);overflow:auto}
+#side button.nv{display:flex;gap:10px;width:100%;text-align:left;align-items:flex-start;border:1px solid transparent;border-radius:9px;padding:8px 10px;margin:2px 0;color:var(--fg)}
+#side button.nv:hover{background:var(--panel2)}
+#side button.nv.on{background:var(--panel2);border-color:var(--acc)}
+.num{flex:none;width:26px;height:26px;border-radius:50%;border:2px solid var(--acc);color:var(--acc);display:grid;place-items:center;font-weight:700;font-size:13px;margin-top:1px}
+.nv.done .num{background:var(--ok);border-color:var(--ok);color:#fff}
+.nv b{display:block;font-weight:600;line-height:1.25}
+.nv small{color:var(--mut);display:block;line-height:1.3}
+main{padding:18px 24px 60px;max-width:1200px;width:100%;margin:0 auto;min-width:0}
+@media(max-width:900px){.shell{grid-template-columns:1fr}#side{position:static;height:auto;display:flex;overflow-x:auto;border-right:none;border-bottom:1px solid var(--line)}#side button.nv{min-width:190px}main{padding:14px 12px 50px}}
+main h2{margin:0 0 2px;font-size:26px}
+.kicker{color:var(--acc);font-weight:700;font-size:14px}
+.prose,.lab,.quiz{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 22px;margin:14px 0}
+.prose p{margin:.6em 0}.prose ul{margin:.4em 0;padding-left:1.3em}.prose li{margin:.25em 0}
+.prose h3,.lab h3,.quiz h3{margin:0 0 8px;font-size:18px;color:var(--acc)}
+.lab>p.lead{margin:.2em 0 .8em;color:var(--mut)}
+.eq{background:var(--panel2);border-radius:8px;padding:9px 14px;margin:10px 0;text-align:center;font:italic 17px/1.6 "Cambria Math",Cambria,Georgia,serif;overflow-x:auto}
+.eq span.n{font-style:normal}
+.callout{border-left:4px solid var(--acc);background:var(--tipbg);padding:9px 14px;border-radius:0 8px 8px 0;margin:12px 0}
+.callout.warn{border-color:var(--acc2)}
+.callout b.t{display:block;margin-bottom:2px}
+.labgrid{display:grid;grid-template-columns:300px minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:900px){.labgrid{grid-template-columns:1fr}}
+.side{min-width:0}
+.ctl{margin:7px 0}
+.ctl label{display:flex;justify-content:space-between;gap:8px;color:var(--mut);font-size:13px}
+.ctl label b{color:var(--fg);font-weight:600}
+.ctl input[type=range]{width:100%;accent-color:var(--acc);margin:2px 0}
+.ctl select{width:100%}
+.cv{width:100%;display:block;background:var(--panel);border:1px solid var(--line);border-radius:10px;touch-action:none}
+.plots{display:flex;flex-direction:column;gap:10px;min-width:0}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.four{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+@media(max-width:700px){.two,.three,.four{grid-template-columns:1fr 1fr}}
+.cap{font-size:13px;color:var(--mut);margin:0 0 3px;text-align:center}
+.cap b{color:var(--fg)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+.chk{display:flex;gap:6px;align-items:center;margin:6px 0;font-size:14px;cursor:pointer}
+.read{background:var(--panel2);border-radius:8px;padding:8px 12px;font-size:14px;margin:6px 0}
+.read b{color:var(--acc2)}
+.sub{color:var(--mut);font-size:13px}
+.hr{border:none;border-top:1px solid var(--line);margin:12px 0}
+.q{border-top:1px solid var(--line);padding:13px 0}
+.q:first-of-type{border-top:none}
+.qt{font-weight:600;margin-bottom:8px}
+.opts{display:grid;gap:6px}
+.opt{text-align:left;padding:8px 12px;background:var(--panel);line-height:1.4}
+.opt.ok{background:var(--okbg);border-color:var(--ok);color:var(--fg)}
+.opt.bad{background:var(--badbg);border-color:var(--bad);color:var(--fg);opacity:.85}
+.fb{margin-top:8px;font-size:14px}
+.fb.ok,.fb.bad{padding:8px 12px;border-radius:8px}
+.fb.ok{background:var(--okbg);border:1px solid var(--ok)}
+.fb.bad{background:var(--badbg);border:1px solid var(--bad)}
+.tag{border:1px solid var(--acc2);color:var(--acc2);border-radius:5px;padding:0 6px;font-size:12px;font-weight:700;margin-right:4px}
+.pager{display:flex;justify-content:space-between;gap:10px;margin:18px 0}
+.tbl{border-collapse:collapse;width:100%;font-size:14px}
+.tbl th,.tbl td{border-bottom:1px solid var(--line);padding:5px 8px;text-align:left;vertical-align:middle}
+.tbl th{color:var(--mut);font-weight:600}
+.tbl td.c,.tbl th.c{text-align:center}
+.sg{padding:1px 9px;min-width:30px}
+.sg.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.bar{height:10px;background:var(--panel2);border-radius:5px;overflow:hidden;border:1px solid var(--line)}
+.bar>i{display:block;height:100%;background:var(--acc)}
+.flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:10px 0}
+.flow>div{background:var(--panel2);border-radius:10px;padding:10px 12px;border:1px solid var(--line)}
+.flow b{color:var(--acc)}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:grid;place-items:center;z-index:9}
+.modal[hidden]{display:none}
+.sheet{background:var(--panel);max-width:780px;width:92%;max-height:88vh;overflow:auto;border-radius:12px;padding:18px 26px;border:1px solid var(--line)}
+.sheet h3{color:var(--acc);margin:16px 0 6px}
+.sheet dt{font-weight:600;margin-top:6px}.sheet dd{margin:0 0 0 14px;color:var(--mut)}
+sub,sup{line-height:0}
+header{background:linear-gradient(100deg,var(--hdr),var(--hdr2))}
+.prose,.lab,.quiz{box-shadow:0 1px 2px rgba(15,40,80,.06),0 4px 14px rgba(15,40,80,.05)}
+:root[data-theme=dark] .prose,:root[data-theme=dark] .lab,:root[data-theme=dark] .quiz{box-shadow:none}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:8px 0}
+.tile{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:7px 11px}
+.tile small{display:block;color:var(--mut);font-size:12px;line-height:1.2}
+.tile b{font-size:19px;color:var(--acc);font-weight:700}
+.tile.hot b{color:var(--acc2)}.tile.good b{color:var(--ok)}.tile.badt b{color:var(--bad)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:none;border-radius:0;border-right:1px solid var(--line)}.seg button:last-child{border-right:none}
+.seg button.on{background:var(--acc);color:#fff}
+.steps{counter-reset:s;padding:0;list-style:none}.steps li{counter-increment:s;position:relative;padding:4px 0 4px 38px;margin:6px 0}
+.steps li:before{content:counter(s);position:absolute;left:0;top:3px;width:26px;height:26px;border-radius:50%;background:var(--acc);color:#fff;display:grid;place-items:center;font-weight:700;font-size:13px}
+</style>
+</head>
+<body>
+<header>
+ <h1>Reaching <span>equilibrium</span><span class="ver">(09:43, 29/11/2026)</span></h1>
+ <div class="hdr-r"><span id="score" class="pill"></span><button id="bGuide" type="button">Guide</button><button id="bTheme" type="button">Dark theme</button></div>
+</header>
+<div class="shell"><nav id="side"></nav><main id="main"></main></div>
+<div id="modal" class="modal" hidden><div class="sheet" id="sheet"></div></div>
+<script>
+
+'use strict';
+/* ===== core: helpers, canvases, FFT, quiz engine, navigation ===== */
+const LESSONS=[];
+const TAU=Math.PI*2, DEG=Math.PI/180;
+const $=(s,r)=>(r||document).querySelector(s);
+function el(tag,cls,html,parent){const e=document.createElement(tag);if(cls)e.className=cls;if(html!=null)e.innerHTML=html;if(parent)parent.appendChild(e);return e;}
+function mulberry(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function hashStr(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return h>>>0;}
+const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v);}catch(e){return d;}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}};
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const mod1=x=>x-Math.floor(x);
+const wrapDeg=d=>((d%360)+360)%360;
+
+/* ---------- palette & canvases ---------- */
+let _pal=null;
+function pal(){if(_pal)return _pal;const g=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  _pal={bg:g('--panel'),bg2:g('--panel2'),fg:g('--fg'),mut:g('--mut'),acc:g('--acc'),acc2:g('--acc2'),ok:g('--ok'),bad:g('--bad'),grid:g('--grid'),line:g('--line'),c3:g('--c3'),c4:g('--c4'),c5:g('--c5')};return _pal;}
+let CVS=[];
+function makeCanvas(parent,height,draw){
+  const c=document.createElement('canvas');c.className='cv';c.style.height=height+'px';parent.appendChild(c);
+  const o={c,draw,w:0,h:height,redraw(){
+    const r=c.getBoundingClientRect();if(r.width<5)return;const w=Math.round(r.width),h=height,d=window.devicePixelRatio||1;
+    if(c.width!==Math.round(w*d)||c.height!==Math.round(h*d)){c.width=Math.round(w*d);c.height=Math.round(h*d);}
+    const x=c.getContext('2d');x.setTransform(d,0,0,d,0,0);x.clearRect(0,0,w,h);o.w=w;x.save();try{draw(x,w,h,pal(),o);}finally{x.restore();}}};
+  o.ro=new ResizeObserver(()=>o.redraw());o.ro.observe(c);CVS.push(o);o.redraw();return o;}
+function clearCanvases(){CVS.forEach(o=>o.ro.disconnect());CVS=[];}
+function redrawAll(){CVS.forEach(o=>o.redraw());}
+function txt(c,s,x,y,col,al,font){c.fillStyle=col;c.textAlign=al||'left';c.font=font||'13px system-ui,"Segoe UI",sans-serif';c.textBaseline='alphabetic';c.fillText(s,x,y);}
+function dragCanvas(c,down,move,up){let on=false;
+  const pos=e=>{const r=c.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top];};
+  c.addEventListener('pointerdown',e=>{const p=pos(e);if(down(p[0],p[1],e)!==false){on=true;c.setPointerCapture(e.pointerId);e.preventDefault();}});
+  c.addEventListener('pointermove',e=>{const p=pos(e);if(on)move(p[0],p[1],e);else if(up&&up.hover)up.hover(p[0],p[1]);});
+  const end=e=>{if(on){on=false;if(typeof up==='function')up();}};c.addEventListener('pointerup',end);c.addEventListener('pointercancel',end);}
+
+/* ---------- controls ---------- */
+function slider(parent,o){
+  const d=el('div','ctl',null,parent);const lab=el('label',null,'<span>'+o.label+'</span><b></b>',d);const out=lab.querySelector('b');
+  const inp=el('input',null,null,d);inp.type='range';inp.min=o.min;inp.max=o.max;inp.step=o.step||1;inp.value=o.value;
+  const fmt=o.fmt||(v=>v);const show=()=>{out.innerHTML=fmt(+inp.value);};show();
+  inp.addEventListener('input',()=>{show();if(o.on)o.on(+inp.value);});
+  return{el:d,inp,get:()=>+inp.value,set(v,quiet){inp.value=v;show();if(!quiet&&o.on)o.on(+inp.value);},show(b){d.style.display=b?'':'none';}};}
+function button(parent,text,fn,cls){const b=el('button',cls||'',text,parent);b.type='button';b.addEventListener('click',fn);return b;}
+function checkbox(parent,text,val,fn){const l=el('label','chk',null,parent);const i=el('input',null,null,l);i.type='checkbox';i.checked=!!val;el('span',null,text,l);i.addEventListener('change',()=>fn(i.checked));return{el:l,inp:i,get:()=>i.checked,set(v){i.checked=v;}};}
+function select(parent,label,opts,val,fn){const d=el('div','ctl',null,parent);el('label',null,'<span>'+label+'</span>',d);const s=el('select',null,null,d);opts.forEach(o=>{const e=el('option',null,o[1],s);e.value=o[0];});s.value=val;s.addEventListener('change',()=>fn(s.value));return{el:d,sel:s,get:()=>s.value,set(v){s.value=v;}};}
+
+/* ---------- LDF maths & plotting helpers ---------- */
+const ldfQ=(t,k,q0,qs)=>qs+(q0-qs)*Math.exp(-k*t);           // LDF solution
+const tFor=(k,ratio)=>Math.log(ratio)/k;                       // time for Delta0/Delta = ratio
+function fmtT(m){if(!isFinite(m))return'∞';const a=Math.abs(m);if(a<1)return(m*60).toPrecision(3)+' s';if(a<120)return m.toPrecision(3)+' min';if(a<2880)return(m/60).toPrecision(3)+' h';return(m/1440).toPrecision(3)+' days';}
+function fmtN(v,d){return(+v).toFixed(d==null?2:d);}
+function gauss(r){let u=0,v=0;while(!u)u=r();v=r();return Math.sqrt(-2*Math.log(u))*Math.cos(TAU*v);}
+function niceTicks(a,b,n){if(!(b>a)){b=a+1;}const raw=(b-a)/(n||5),p=Math.pow(10,Math.floor(Math.log10(raw))),f=raw/p,s=(f<1.5?1:f<3?2:f<7?5:10)*p,o=[];
+  for(let v=Math.ceil(a/s-1e-9)*s,i=0;v<=b+s*1e-9&&i<200;v+=s,i++)o.push(Math.abs(v)<s*1e-9?0:+v.toPrecision(12));return o;}
+/* axes frame: returns mappers. o={x0,x1,y0,y1,xl,yl,ylog,L,R,T,B,xf,yf} */
+function frame(c,w,h,P,o){
+  const L=o.L||54,R=o.R||14,T=o.T||12,B=o.B||38,pw=w-L-R,ph=h-T-B;let y0=o.y0,y1=o.y1,x0=o.x0,x1=o.x1;
+  if(!(y1>y0)){y1=y0+1;}if(!(x1>x0)){x1=x0+1;}
+  const X=v=>L+(v-x0)/(x1-x0)*pw,Y=v=>T+ph-(v-y0)/(y1-y0)*ph;
+  c.lineWidth=1;c.strokeStyle=P.grid;c.fillStyle=P.mut;c.font='12px system-ui,sans-serif';
+  const xt=o.xticks||niceTicks(x0,x1,Math.max(3,Math.floor(pw/90))),yt=o.yticks||niceTicks(y0,y1,Math.max(3,Math.floor(ph/50)));
+  c.beginPath();xt.forEach(v=>{c.moveTo(X(v),T);c.lineTo(X(v),T+ph);});yt.forEach(v=>{c.moveTo(L,Y(v));c.lineTo(L+pw,Y(v));});c.stroke();
+  xt.forEach(v=>txt(c,(o.xf||(q=>q))(v),X(v),T+ph+15,P.mut,'center','12px system-ui,sans-serif'));
+  yt.forEach(v=>txt(c,(o.yf||(q=>q))(v),L-6,Y(v)+4,P.mut,'right','12px system-ui,sans-serif'));
+  c.strokeStyle=P.line;c.strokeRect(L,T,pw,ph);
+  if(o.xl)txt(c,o.xl,L+pw/2,h-5,P.fg,'center','13px system-ui,sans-serif');
+  if(o.yl){c.save();c.translate(13,T+ph/2);c.rotate(-Math.PI/2);txt(c,o.yl,0,0,P.fg,'center','13px system-ui,sans-serif');c.restore();}
+  c.save();c.beginPath();c.rect(L,T,pw,ph);c.clip();
+  return{X,Y,L,T,pw,ph,end(){c.restore();}};}
+function poly(c,pts,col,lw,dash){c.beginPath();pts.forEach((p,i)=>i?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1]));c.strokeStyle=col;c.lineWidth=lw||2;c.setLineDash(dash||[]);c.stroke();c.setLineDash([]);}
+function curve(c,f,fr,x0,x1,col,lw,dash,n){const p=[];n=n||240;for(let i=0;i<=n;i++){const x=x0+(x1-x0)*i/n;p.push([fr.X(x),fr.Y(f(x))]);}poly(c,p,col,lw,dash);}
+function dot(c,x,y,r,col,stroke){c.beginPath();c.arc(x,y,r,0,TAU);c.fillStyle=col;c.fill();if(stroke){c.strokeStyle=stroke;c.lineWidth=1.5;c.stroke();}}
+function legend(c,items,x,y){c.font='12px system-ui,sans-serif';items.forEach(it=>{c.fillStyle=it[1];c.fillRect(x,y-4,16,4);txt(c,it[0],x+21,y+1,pal().mut,'left','12px system-ui,sans-serif');x+=26+c.measureText(it[0]).width+8;});}
+/* least-squares  q = c + A exp(-k t);  returns {c,A,k,se:[c,A,k],rss,ok} ; scans k on a log grid then refines */
+function fitExp(ts,qs){
+  const n=ts.length;if(n<4)return null;
+  const lin=k=>{let s1=0,se=0,see=0,sq=0,seq=0;for(let i=0;i<n;i++){const e=Math.exp(-k*ts[i]);s1++;se+=e;see+=e*e;sq+=qs[i];seq+=e*qs[i];}
+    const det=s1*see-se*se;if(Math.abs(det)<1e-300)return null;const c=(sq*see-se*seq)/det,A=(s1*seq-se*sq)/det;let r=0;for(let i=0;i<n;i++){const d=qs[i]-c-A*Math.exp(-k*ts[i]);r+=d*d;}return{c,A,r};};
+  const tmax=ts[n-1]||1;let best=null,bk=0;
+  for(let i=0;i<=200;i++){const k=Math.exp(Math.log(0.05/tmax)+i/200*Math.log(400));const f=lin(k);if(f&&(!best||f.r<best.r)){best=f;bk=k;}}
+  if(!best)return null;let lo=bk/1.06,hi=bk*1.06;
+  for(let i=0;i<60;i++){const a=lo+(hi-lo)*.382,b=lo+(hi-lo)*.618,fa=lin(a),fb=lin(b);if(fa&&fb&&fa.r<fb.r)hi=b;else lo=a;}
+  const k=(lo+hi)/2,f=lin(k);if(!f)return null;
+  const s2=f.r/Math.max(1,n-3);let m=[[0,0,0],[0,0,0],[0,0,0]];
+  for(let i=0;i<n;i++){const e=Math.exp(-k*ts[i]),j=[1,e,-f.A*ts[i]*e];for(let a=0;a<3;a++)for(let b=0;b<3;b++)m[a][b]+=j[a]*j[b];}
+  const d=m[0][0]*(m[1][1]*m[2][2]-m[1][2]*m[2][1])-m[0][1]*(m[1][0]*m[2][2]-m[1][2]*m[2][0])+m[0][2]*(m[1][0]*m[2][1]-m[1][1]*m[2][0]);
+  const inv=(a,b)=>{const r=[0,1,2].filter(x=>x!==a),s=[0,1,2].filter(x=>x!==b);return((a+b)%2?-1:1)*(m[r[0]][s[0]]*m[r[1]][s[1]]-m[r[0]][s[1]]*m[r[1]][s[0]])/d;};
+  const se=[0,1,2].map(i=>Math.sqrt(Math.abs(inv(i,i))*s2));
+  return{c:f.c,A:f.A,k,se,rss:f.r,ok:isFinite(se[0])&&Math.abs(d)>1e-300};}
+/* exact Fickian uptake, sphere:  F(Dt/r^2) */
+function fickSphere(x){if(x<=0)return 0;if(x<0.004)return Math.min(1,6*Math.sqrt(x/Math.PI)-3*x);let s=0;const N=x<0.02?400:80;for(let n=1;n<=N;n++)s+=Math.exp(-n*n*Math.PI*Math.PI*x)/(n*n);return 1-6/(Math.PI*Math.PI)*s;}
+/* synthetic noisy data set: n points to tmax */
+function makeData(seed,k,q0,qs,noise,n,tmax){const r=mulberry(seed),t=[],q=[];for(let i=0;i<=n;i++){const ti=tmax*i/n;t.push(ti);q.push(ldfQ(ti,k,q0,qs)+noise*gauss(r));}return{t,q};}
+/* ---------- progress & quiz ---------- */
+let PROG=store.get('ldfProg',{});
+function qTotal(){return LESSONS.reduce((n,L)=>n+(L.quiz?L.quiz.length:0),0);}
+function lessonStat(L){const q=L.quiz||[];let done=0,first=0;q.forEach((_,i)=>{const v=PROG[L.id+'.'+i];if(v){done++;if(v===1)first++;}});return{n:q.length,done,first};}
+function mark(id,v){if(!PROG[id]||v<PROG[id])PROG[id]=v;store.set('ldfProg',PROG);updateSide();}
+function shuffled(arr,seed){const r=mulberry(seed),a=arr.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
+function renderQuiz(art,L){
+  const Q=L.quiz||[];if(!Q.length)return;
+  const box=el('section','quiz',null,art);el('h3',null,'Check your understanding',box);
+  el('p','sub','Answer as you go. A wrong answer costs nothing: read the feedback and try again. Your progress is saved in this browser.',box);
+  Q.forEach((q,i)=>{
+    const id=L.id+'.'+i,d=el('div','q',null,box),fb=document.createElement('div');fb.className='fb';let tries=0,done=false;
+    if(q.task){
+      el('div','qt','<span class="tag">Task</span>'+q.task,d);const row=el('div','row',null,d);d.appendChild(fb);
+      const finish=()=>{done=true;fb.className='fb ok';fb.innerHTML='<b>Done.</b> '+q.why;};
+      button(row,'Check my setting',()=>{if(done)return;tries++;const r=q.check();
+        if(r.ok){finish();mark(id,tries===1?1:2);}else{fb.className='fb bad';fb.innerHTML='<b>Not yet.</b> '+r.msg;}});
+      if(PROG[id])finish();
+    }else{
+      el('div','qt',(i+1)+'. '+q.t,d);const opts=el('div','opts',null,d);d.appendChild(fb);
+      const list=shuffled([{h:q.a,ok:true}].concat(q.w.map(h=>({h,ok:false}))),hashStr(id));
+      list.forEach(o=>{const b=el('button','opt',o.h,opts);
+        const good=()=>{done=true;b.classList.add('ok');fb.className='fb ok';fb.innerHTML='<b>Correct.</b> '+q.why;};
+        b.addEventListener('click',()=>{if(done)return;tries++;
+          if(o.ok){good();mark(id,tries===1?1:2);}
+          else{b.classList.add('bad');b.disabled=true;fb.className='fb bad';fb.innerHTML='<b>Not quite.</b> '+(q.hint||'Think about it again, and use the lab above to test your idea.');}});
+        if(PROG[id]&&o.ok)good();});
+    }
+  });
+}
+
+/* ---------- navigation ---------- */
+let cur=-1;
+function updateSide(){
+  const nav=$('#side');
+  if(!nav.children.length){LESSONS.forEach((L,i)=>{const b=el('button','nv','<span class="num">'+(i+1)+'</span><span><b>'+L.title+'</b><small>'+L.blurb+'</small></span>',nav);b.type='button';b.addEventListener('click',()=>openLesson(i));});}
+  [...nav.children].forEach((b,i)=>{const s=lessonStat(LESSONS[i]);b.classList.toggle('on',i===cur);b.classList.toggle('done',s.n>0&&s.done===s.n);});
+  let first=0,done=0;LESSONS.forEach(L=>{const s=lessonStat(L);first+=s.first;done+=s.done;});
+  $('#score').textContent='Quiz: '+done+' of '+qTotal()+' answered · '+first+' right first time';
+}
+function openLesson(i,keepScroll){
+  if(i<0||i>=LESSONS.length)return;cur=i;clearCanvases();
+  const L=LESSONS[i],main=$('#main');main.innerHTML='';
+  el('div','kicker','Lesson '+(i+1)+' of '+LESSONS.length,main);el('h2',null,L.title,main);
+  const art=el('article',null,null,main);L.build(art);renderQuiz(art,L);
+  const pg=el('div','pager',null,main);
+  const prev=button(pg,'← Previous lesson',()=>openLesson(i-1));prev.disabled=i===0;
+  const next=button(pg,i===LESSONS.length-1?'Back to the first lesson':'Next lesson →',()=>openLesson(i===LESSONS.length-1?0:i+1));
+  try{history.replaceState(null,'','#L'+(i+1));}catch(e){}
+  updateSide();if(!keepScroll)window.scrollTo(0,0);
+}
+
+/* ---------- Guide ---------- */
+const GUIDE=`<h2 style="margin:0 0 4px">Guide</h2>
+<p>This app explains the <b>Linear Driving Force (LDF) model</b> and uses it to answer a practical question: <i>when has a sorption or desorption step reached equilibrium?</i> Work through the nine lessons in order. Each has an explanation, an interactive lab and a few questions. Wrong answers cost nothing. Progress is stored in this browser only.</p>
+<h3>Symbols</h3>
+<dl>
+<dt><i>q</i>(<i>t</i>)</dt><dd>Amount sorbed at time <i>t</i> (mg/g, or any consistent unit; mass change in a gravimetric experiment).</dd>
+<dt><i>q</i><sub>0</sub>, <i>q</i>*</dt><dd>Starting amount, and the equilibrium amount for the new pressure or humidity. Sorption: <i>q</i>* &gt; <i>q</i><sub>0</sub>. Desorption: <i>q</i>* &lt; <i>q</i><sub>0</sub>.</dd>
+<dt><i>k</i>, τ = 1/<i>k</i></dt><dd>LDF rate constant (1/min) and its inverse, the time constant.</dd>
+<dt><i>F</i>(<i>t</i>)</dt><dd>Fractional approach to equilibrium, (<i>q</i> − <i>q</i><sub>0</sub>)/(<i>q</i>* − <i>q</i><sub>0</sub>). It runs from 0 to 1 for both sorption and desorption.</dd>
+<dt>Δ(<i>t</i>)</dt><dd>Distance from equilibrium, |<i>q</i>* − <i>q</i>(<i>t</i>)|. The thing you really want to know.</dd>
+<dt><i>D</i>, <i>r</i></dt><dd>Diffusivity and particle radius. In the Glueckauf approximation <i>k</i> = 15<i>D</i>/<i>r</i>².</dd>
+</dl>
+<h3>About the data</h3>
+<p>All curves are generated by the model, with optional random noise. Nothing is measured. The point is that, because we <i>know</i> the true answer, you can see exactly how wrong each way of judging equilibrium can be.</p>
+<h3>Reset</h3>
+<p>This clears your saved quiz progress.</p>
+<p><button type="button" id="gReset">Reset my progress</button> <button type="button" id="gClose">Close</button></p>`;
+function openGuide(){const s=$('#sheet');s.innerHTML=GUIDE;$('#modal').hidden=false;
+  $('#gClose').onclick=()=>$('#modal').hidden=true;
+  $('#gReset').onclick=()=>{if(confirm('Clear all saved quiz progress?')){PROG={};store.set('ldfProg',PROG);$('#modal').hidden=true;openLesson(cur,true);}};}
+
+function setTheme(t){document.documentElement.dataset.theme=t;store.set('ldfTheme',t);_pal=null;$('#bTheme').textContent=t==='dark'?'Light theme':'Dark theme';redrawAll();}
+function start(){
+  setTheme(store.get('ldfTheme','light'));
+  $('#bTheme').onclick=()=>setTheme(document.documentElement.dataset.theme==='dark'?'light':'dark');
+  $('#bGuide').onclick=openGuide;$('#modal').addEventListener('click',e=>{if(e.target.id==='modal')$('#modal').hidden=true;});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape')$('#modal').hidden=true;});
+  const m=/^#L(\d+)/.exec(location.hash);openLesson(m?clamp(+m[1]-1,0,LESSONS.length-1):0);
+  window.addEventListener('hashchange',()=>{const m=/^#L(\d+)/.exec(location.hash);if(m&&+m[1]-1!==cur)openLesson(+m[1]-1);});
+}
+
+/* ===== Lesson 1: is it done yet? ===== */
+(function(){
+const EXPS=[{n:'A',k:0.05,qs:42},{n:'B',k:0.012,qs:65},{n:'C',k:0.004,qs:30}];
+const TMAX=1200,S={e:1,t:240,called:false,data:[]};
+const mk=()=>{const E=EXPS[S.e];S.data=makeData(101+S.e*17,E.k,0,E.qs,0.18,240,TMAX);};
+const frac=()=>{const E=EXPS[S.e];return ldfQ(S.t,E.k,0,E.qs)/E.qs;};
+LESSONS.push({id:'L1',title:'Is it done yet?',blurb:'The question every sorption experiment asks',
+build(art){
+ mk();
+ el('div','prose',`<h3>The problem every sorption experiment has</h3>
+<p>You change the pressure (or the humidity) and the sample starts to take up, or give up, gas. The balance reading creeps towards a new value. At some point you have to decide: <b>is this the equilibrium amount, or is it still moving?</b></p>
+<p>That decision matters because every point on an isotherm is supposed to be an <i>equilibrium</i> amount. Stop too early and the point is wrong, and the error is systematic, not random. Wait too long and a 40-point isotherm takes weeks.</p>
+<p>Your eyes are a poor judge. Any curve that approaches a limit eventually <i>looks</i> flat, and what counts as "flat" depends on how you scale the axes and how long you have been watching. The <b>Linear Driving Force (LDF) model</b> gives us something better: a simple law for how the approach happens, from which we can calculate how far from equilibrium we still are.</p>
+<div class="callout"><b class="t">What you will learn</b>How the LDF model describes uptake and release; how to read a rate constant from data; how long a step really takes; why "the signal has stopped changing" is a dangerous test; and how to build a trustworthy stopping rule.</div>
+<p>First, try judging by eye. Pick an experiment, let time run on with the slider, and press <b>Call it: equilibrium</b> when you think the sample has finished. Then see how well you did.</p>`,art);
+ const lab=el('section','lab','<h3>Judge by eye</h3><p class="lead">A sample starts at <i>q</i> = 0 and takes up vapour after a pressure step. The three experiments have different (hidden) rates. The time axis is fixed; the vertical axis rescales to the data so far, just as it would in a real instrument window.</p>',art);
+ const grid=el('div','labgrid',null,lab),side=el('div','side',null,grid),plots=el('div','plots',null,grid);
+ let cv;const rd=el('div','read',null,side);
+ const upd=()=>{cv.redraw();rd.innerHTML=read();};
+ select(side,'Experiment',EXPS.map((E,i)=>[i,'Experiment '+E.n]),S.e,v=>{S.e=+v;S.called=false;mk();sT.show(true);upd();});
+ const sT=slider(side,{label:'Time elapsed',min:10,max:TMAX,step:5,value:S.t,fmt:v=>fmtT(v),on:v=>{if(S.called){sT.set(S.t,true);return;}S.t=v;upd();}});
+ const row=el('div','row',null,side);
+ const bCall=button(row,'Call it: equilibrium',()=>{S.called=true;upd();},'on');
+ button(row,'Start again',()=>{S.called=false;S.t=240;sT.set(240,true);upd();});
+ function read(){
+  if(!S.called)return'Time elapsed: <b>'+fmtT(S.t)+'</b>.<br>Press the button when you think the sample has reached equilibrium.';
+  const E=EXPS[S.e],f=frac(),rem=E.qs-ldfQ(S.t,E.k,0,E.qs);
+  return'You stopped at <b>'+fmtT(S.t)+'</b>.<br>Uptake then: <b>'+(f*100).toFixed(1)+' %</b> of the true equilibrium value.<br>Still missing: <b>'+rem.toFixed(2)+' mg/g</b>.<br>(Time constant τ was <b>'+fmtT(1/E.k)+'</b>; 99 % needs <b>'+fmtT(4.605/E.k)+'</b>.)';}
+ cv=makeCanvas(plots,330,(c,w,h,P)=>{
+  const E=EXPS[S.e],vis=S.data.t.map((t,i)=>i).filter(i=>S.data.t[i]<=S.t);
+  let ymax=0;vis.forEach(i=>{ymax=Math.max(ymax,S.data.q[i]);});if(S.called)ymax=Math.max(ymax,E.qs);ymax=Math.max(ymax*1.12,1);
+  const fr=frame(c,w,h,P,{x0:0,x1:TMAX,y0:0,y1:ymax,xl:'time (min)',yl:'amount sorbed q (mg/g)',xf:v=>v});
+  if(S.called){curve(c,t=>ldfQ(t,E.k,0,E.qs),fr,0,TMAX,P.acc,2,[6,4]);c.strokeStyle=P.ok;c.lineWidth=1.6;c.setLineDash([2,4]);c.beginPath();c.moveTo(fr.L,fr.Y(E.qs));c.lineTo(fr.L+fr.pw,fr.Y(E.qs));c.stroke();c.setLineDash([]);txt(c,'true equilibrium q* = '+E.qs+' mg/g',fr.L+fr.pw-6,fr.Y(E.qs)-7,P.ok,'right');
+   c.strokeStyle=P.acc2;c.lineWidth=2;c.beginPath();c.moveTo(fr.X(S.t),fr.T);c.lineTo(fr.X(S.t),fr.T+fr.ph);c.stroke();}
+  vis.forEach(i=>dot(c,fr.X(S.data.t[i]),fr.Y(S.data.q[i]),2.6,P.c3));
+  fr.end();
+  if(S.called)txt(c,'dashed = the real curve you could not see',fr.L+8,fr.T+14,P.mut);
+ });
+ upd();
+},
+quiz:[
+ {t:'A curve that has stopped visibly changing on your screen is at equilibrium.',a:'Not necessarily: it only means the change has become smaller than you can see on that scale.',w:['True: if nothing changes, nothing is happening.','True, provided the noise is small.','False, because sorption never reaches equilibrium.'],why:'Experiments A, B and C all look "finished" to the eye long before they are, and the time at which that happens depends on the scale you use. We need a model, not an impression.'},
+ {t:'Which error does stopping too early produce on an isotherm?',a:'A systematic one: each point lies between the starting amount and the true equilibrium value.',w:['Random scatter about the true isotherm.','No error, as long as the same wait time is used each time.','Only an error in pressure, not in amount.'],why:'Because the approach to equilibrium is monotonic, every premature stop lies on the same side of the truth. That bias can even look like a real effect (lesson 8).'},
+ {task:'Choose <b>Experiment B</b>, move the time slider, and press <b>Call it</b> only when the uptake is <b>within 1 % of the final value</b> (99 % or more), while stopping <b>no later than 600 min</b>.',
+  check(){if(!S.called)return{ok:false,msg:'Press Call it: equilibrium first.'};if(S.e!==1)return{ok:false,msg:'Use Experiment B.'};const f=frac();if(f<0.99)return{ok:false,msg:'You stopped at '+(f*100).toFixed(1)+' % of the final value. Wait longer and try again (Start again).'};if(S.t>600)return{ok:false,msg:'That is within 1 % but later than 600 min. Aim between about 390 and 600 min.'};return{ok:true};},
+  why:'For this experiment the curve reaches 99 % at about 384 min. You could not have known that from the picture alone; lesson 3 shows how to calculate it.'}
+]});
+})();
+
+/* ===== Lesson 2: the LDF model ===== */
+(function(){
+const S={q0:10,qs:50,lk:-1.7,t:30,play:false};
+const K=()=>Math.pow(10,S.lk),Q=t=>ldfQ(t,K(),S.q0,S.qs),Rt=t=>K()*(S.qs-Q(t));
+LESSONS.push({id:'L2',title:'The LDF model',blurb:'Rate proportional to distance from equilibrium',
+build(art){
+ el('div','prose',`<h3>One sentence, one equation</h3>
+<p>The Linear Driving Force model says: <b>the rate of uptake is proportional to how far the sample is from equilibrium.</b></p>
+<div class="eq">d<i>q</i>/d<i>t</i> = <i>k</i> ( <i>q</i>* − <i>q</i> )</div>
+<ul><li><i>q</i> is the amount sorbed now and <i>q</i>* the equilibrium amount for the new conditions.</li>
+<li>(<i>q</i>* − <i>q</i>) is the <b>driving force</b>. It is positive for sorption and negative for desorption, so the same equation covers both.</li>
+<li><i>k</i> is the <b>rate constant</b>, in 1/time. Large <i>k</i>: fast. It bundles everything that makes the process slow (diffusion in the particle, particle size, temperature) into one number.</li></ul>
+<div class="callout"><b class="t">A bucket analogy</b>Water flows into a bucket through a pipe whose flow is proportional to the height difference between the supply level <i>q</i>* and the water in the bucket. When the bucket is nearly empty the flow is fast. As it fills the flow dwindles, and the last few millimetres take a very long time. Every sorption curve you have seen has this shape.</div>
+<h3>Why this is useful</h3>
+<p>The middle graph below plots the rate against <i>q</i>. In the LDF model it is a <b>straight line</b> that crosses zero exactly at <i>q</i>*, with slope −<i>k</i>. Equilibrium is where the rate and the driving force both reach zero together. This tight link is the key to everything that follows: if you know <i>k</i>, then <b>the rate tells you how far you are from equilibrium</b>.</p>
+<p>Play with the lab. Try a desorption step by making <i>q</i><sub>0</sub> larger than <i>q</i>*.</p>`,art);
+ const lab=el('section','lab','<h3>Fill the bucket</h3><p class="lead">Move the time slider or press Play. The tangent to the curve always meets the equilibrium line exactly one time constant later.</p>',art);
+ const grid=el('div','labgrid',null,lab),side=el('div','side',null,grid),plots=el('div','plots',null,grid);
+ let c1,c2,c3;const tiles=el('div','tiles',null,side);
+ const upd=()=>{c1.redraw();c2.redraw();c3.redraw();tiles.innerHTML=tl();};
+ const sq0=slider(side,{label:'Starting amount <i>q</i><sub>0</sub>',min:0,max:100,step:1,value:S.q0,fmt:v=>v+' mg/g',on:v=>{S.q0=v;upd();}});
+ const sqs=slider(side,{label:'Equilibrium amount <i>q</i>*',min:0,max:100,step:1,value:S.qs,fmt:v=>v+' mg/g',on:v=>{S.qs=v;upd();}});
+ const sk=slider(side,{label:'Rate constant <i>k</i>',min:-3,max:-0.5,step:0.01,value:S.lk,fmt:v=>Math.pow(10,v).toPrecision(2)+' /min',on:v=>{const f=S.t*K();S.lk=v;S.t=f/K();upd();}});
+ // the time slider works in units of tau (0..7); S.t is kept in minutes
+ const st=slider(side,{label:'Time <i>t</i>',min:0,max:7,step:0.01,value:S.t*K(),fmt:v=>fmtT(v/K()),on:v=>{S.t=v/K();upd();}});
+ const row=el('div','row',null,side);
+ const bp=button(row,'▶ Play',()=>{S.play=!S.play;bp.textContent=S.play?'❚❚ Pause':'▶ Play';if(S.play){if(S.t*K()>=6.99)S.t=0;loop();}});
+ button(row,'Sorption',()=>{sq0.set(10,true);sqs.set(50,true);S.q0=10;S.qs=50;upd();});
+ button(row,'Desorption',()=>{sq0.set(50,true);sqs.set(10,true);S.q0=50;S.qs=10;upd();});
+ function loop(){if(!S.play||!c1.c.isConnected){S.play=false;return;}
+  S.t+=(7/K())/360;if(S.t*K()>=7){S.t=7/K();S.play=false;bp.textContent='▶ Play';}st.set(S.t*K(),true);upd();if(S.play)requestAnimationFrame(loop);}
+ function tl(){const d=S.qs-Q(S.t),D0=S.qs-S.q0,f=D0?1-d/D0:1;
+  return'<div class="tile"><small>time constant τ = 1/k</small><b>'+fmtT(1/K())+'</b></div><div class="tile"><small>half-time ln2/k</small><b>'+fmtT(Math.LN2/K())+'</b></div>'+
+  '<div class="tile hot"><small>driving force now</small><b>'+d.toFixed(2)+'</b></div><div class="tile hot"><small>rate now (mg/g/min)</small><b>'+Rt(S.t).toExponential(2)+'</b></div><div class="tile good"><small>fraction complete</small><b>'+(f*100).toFixed(1)+' %</b></div>';}
+ c1=makeCanvas(plots,290,(c,w,h,P)=>{
+  const T=7/K(),lo=Math.min(S.q0,S.qs),hi=Math.max(S.q0,S.qs),pad=(hi-lo)*.12+2;
+  const fr=frame(c,w,h,P,{x0:0,x1:T,y0:lo-pad,y1:hi+pad,xl:'time',yl:'amount sorbed q (mg/g)',xf:v=>fmtT(v).replace(' min','m').replace(' days','d')});
+  c.strokeStyle=P.ok;c.lineWidth=1.6;c.setLineDash([2,4]);c.beginPath();c.moveTo(fr.L,fr.Y(S.qs));c.lineTo(fr.L+fr.pw,fr.Y(S.qs));c.stroke();c.setLineDash([]);
+  txt(c,'q* (equilibrium)',fr.L+fr.pw-6,fr.Y(S.qs)+(S.qs>=S.q0?16:-8),P.ok,'right');
+  curve(c,Q,fr,0,T,P.acc,3.2);
+  const q=Q(S.t),sl=Rt(S.t);poly(c,[[fr.X(S.t),fr.Y(q)],[fr.X(S.t+1/K()),fr.Y(q+sl/K())]],P.acc2,2);
+  dot(c,fr.X(S.t),fr.Y(q),6,P.acc2,P.bg);dot(c,fr.X(S.t+1/K()),fr.Y(S.qs),4,P.acc2);
+  const late=S.t*K()>5.2;
+  txt(c,'tangent reaches q* after τ',fr.X(S.t+1/K())+(late?-8:8),fr.Y(S.qs)+(S.qs>=S.q0?34:-24),P.acc2,late?'right':'left');
+  fr.end();});
+ const two=el('div','two',null,plots);
+ c2=makeCanvas(two,230,(c,w,h,P)=>{
+  const lo=Math.min(S.q0,S.qs),hi=Math.max(S.q0,S.qs),pad=(hi-lo)*.08+1,r0=Math.abs(K()*(S.qs-S.q0))*1.15+1e-9;
+  const up=S.qs>=S.q0;
+  const fr=frame(c,w,h,P,{L:62,x0:lo-pad,x1:hi+pad,y0:up?-0.02*r0:-r0,y1:up?r0:0.02*r0,xl:'amount sorbed q (mg/g)',yl:'rate dq/dt',yf:v=>v.toExponential(0)});
+  const f=q=>K()*(S.qs-q);poly(c,[[fr.X(lo-pad),fr.Y(f(lo-pad))],[fr.X(hi+pad),fr.Y(f(hi+pad))]],P.c3,2.5);
+  dot(c,fr.X(S.qs),fr.Y(0),5,P.ok);txt(c,'q*',fr.X(S.qs),fr.Y(0)-10,P.ok,'center');
+  dot(c,fr.X(Q(S.t)),fr.Y(Rt(S.t)),6,P.acc2,P.bg);fr.end();txt(c,'straight line, slope −k',w-10,20,P.mut,'right');});
+ c3=makeCanvas(two,230,(c,w,h,P)=>{
+  const bx=w*.28,bw=w*.32,by=26,bh=h-50,hi=Math.max(S.q0,S.qs,1)*1.1,y=q=>by+bh-q/hi*bh,q=Q(S.t);
+  c.fillStyle=P.bg2;c.fillRect(bx,by,bw,bh);c.globalAlpha=.55;c.fillStyle=P.acc;c.fillRect(bx,y(q),bw,by+bh-y(q));c.globalAlpha=1;
+  c.strokeStyle=P.fg;c.lineWidth=2;c.strokeRect(bx,by,bw,bh);
+  c.strokeStyle=P.ok;c.setLineDash([5,4]);c.lineWidth=2;c.beginPath();c.moveTo(bx-14,y(S.qs));c.lineTo(bx+bw+14,y(S.qs));c.stroke();c.setLineDash([]);
+  txt(c,'q*',bx-18,y(S.qs)+4,P.ok,'right');txt(c,'q = '+q.toFixed(1),bx+bw/2,Math.min(by+bh-6,y(q)+16),P.fg,'center','bold 13px system-ui');
+  const d=S.qs-q,fl=Math.min(1,Math.abs(d)/Math.max(1,Math.abs(S.qs-S.q0))),dir=d>=0?1:-1,ax=bx+bw+34,len=10+46*fl,ay=by+bh*.5;
+  const x1=ax-dir*len/2,x2=ax+dir*len/2;c.strokeStyle=P.acc2;c.fillStyle=P.acc2;c.lineWidth=2+7*fl;c.lineCap='round';c.beginPath();c.moveTo(x1,ay);c.lineTo(x2,ay);c.stroke();c.lineCap='butt';
+  c.beginPath();c.moveTo(x2+dir*(8+4*fl),ay);c.lineTo(x2-dir*2,ay-(6+4*fl));c.lineTo(x2-dir*2,ay+(6+4*fl));c.fill();
+  txt(c,Math.abs(d)<0.005?'at equilibrium':(dir>0?'uptake':'release'),ax,ay-14-6*fl,P.acc2,'center');
+  txt(c,'arrow size = rate',w/2,h-8,P.mut,'center');});
+ upd();
+},
+quiz:[
+ {t:'In the LDF model, what happens to the rate of uptake when the remaining distance from equilibrium is halved?',a:'The rate is halved too.',w:['The rate stays the same.','The rate doubles.','The rate drops to a quarter.'],why:'d<i>q</i>/d<i>t</i> = <i>k</i>(<i>q</i>* − <i>q</i>): rate and driving force are proportional. This is the "linear" in linear driving force.'},
+ {t:'Does the same equation describe desorption?',a:'Yes. Only the sign changes: <i>q</i>* is below <i>q</i>, the driving force is negative and the sample loses mass, approaching <i>q</i>* from above.',w:['No, desorption needs a different, slower model.','Yes, but <i>k</i> must be negative.','No, desorption is instantaneous.'],why:'In the model nothing distinguishes direction. (In real samples <i>k</i> can differ between sorption and desorption because the isotherm is not linear, but that is a property of <i>k</i>, not of the equation.)'},
+ {t:'Where does the tangent to the uptake curve at any moment meet the equilibrium line?',a:'One time constant τ = 1/<i>k</i> later.',w:['Immediately.','One half-time later.','Never; it is parallel.'],why:'The tangent has slope <i>k</i>Δ, and it must cover the gap Δ, so it takes Δ/(<i>k</i>Δ) = 1/<i>k</i>.',hint:'Look at the orange tangent in the lab and move the time slider.'},
+ {task:'Set the <b>rate constant</b> so that the <b>time constant τ is 50 min</b> (accept 45 to 55 min).',
+  check(){const tau=1/K();return Math.abs(tau-50)<=5?{ok:true}:{ok:false,msg:'τ is '+fmtT(tau)+'. Since τ = 1/<i>k</i>, you need <i>k</i> = 0.02 per min.'};},
+  why:'τ = 1/<i>k</i> = 1/0.02 = 50 min. After one τ the sample has covered 63.2 % of the distance; the next lesson explains where that number comes from.'}
+]});
+})();
+
+/* ===== Lesson 3: how long is long enough ===== */
+(function(){
+const S={ltau:1.3,d0:20,leps:-2};
+const tau=()=>Math.pow(10,S.ltau),eps=()=>Math.pow(10,S.leps),need=()=>S.d0>eps()?tau()*Math.log(S.d0/eps()):0;
+LESSONS.push({id:'L3',title:'How long is long enough?',blurb:'Solving the model: time to reach a tolerance',
+build(art){
+ el('div','prose',`<h3>The solution is an exponential</h3>
+<p>Integrate d<i>q</i>/d<i>t</i> = <i>k</i>(<i>q</i>* − <i>q</i>) from <i>q</i><sub>0</sub> at <i>t</i> = 0:</p>
+<div class="eq"><i>q</i>(<i>t</i>) = <i>q</i>* + ( <i>q</i><sub>0</sub> − <i>q</i>* ) e<sup>−<i>kt</i></sup></div>
+<p>The <b>distance from equilibrium</b> Δ = |<i>q</i>* − <i>q</i>| therefore shrinks by the same factor in every equal time interval: Δ(<i>t</i>) = Δ<sub>0</sub> e<sup>−<i>t</i>/τ</sup>. In terms of the fractional approach <i>F</i> = (<i>q</i> − <i>q</i><sub>0</sub>)/(<i>q</i>* − <i>q</i><sub>0</sub>):</p>
+<div class="eq"><i>F</i>(<i>t</i>) = 1 − e<sup>−<i>t</i>/τ</sup></div>
+<table class="tbl" style="max-width:560px"><thead><tr><th>time</th><th class="c">done</th><th class="c">still to go</th></tr></thead><tbody>
+<tr><td>1 τ</td><td class="c">63.2 %</td><td class="c">36.8 %</td></tr><tr><td>2 τ</td><td class="c">86.5 %</td><td class="c">13.5 %</td></tr><tr><td>3 τ</td><td class="c">95.0 %</td><td class="c">5.0 %</td></tr>
+<tr><td>4.6 τ</td><td class="c">99 %</td><td class="c">1 %</td></tr><tr><td>6.9 τ</td><td class="c">99.9 %</td><td class="c">0.1 %</td></tr><tr><td>9.2 τ</td><td class="c">99.99 %</td><td class="c">0.01 %</td></tr></tbody></table>
+<h3>The waiting-time formula</h3>
+<p>If you can only tolerate a remaining distance ε, solve Δ<sub>0</sub> e<sup>−<i>t</i>/τ</sup> = ε:</p>
+<div class="eq"><i>t</i><sub>eq</sub> = τ ln( Δ<sub>0</sub> / ε )</div>
+<ul><li>The time scales with <b>τ</b>: a process 10 times slower takes 10 times longer.</li>
+<li>It depends only on the <b>logarithm</b> of the ratio Δ<sub>0</sub>/ε. Ten times smaller tolerance costs just 2.3 τ more. A step twice as large costs 0.69 τ more.</li>
+<li>ε is an <b>absolute</b> quantity (what the balance can resolve, or what error you can accept on the isotherm), so bigger steps need longer than small ones.</li></ul>
+<div class="callout"><b class="t">Plot the remaining distance on a log axis</b>An exponential decay becomes a <b>straight line</b> on a logarithmic axis, with slope −1/τ. You see this in the right-hand graph. The tolerance line cuts the straight line at <i>t</i><sub>eq</sub>.</div>`,art);
+ const lab=el('section','lab','<h3>Set the clock</h3><p class="lead">Choose the time constant, the size of the step and the tolerance, and read off how long the step must run.</p>',art);
+ const grid=el('div','labgrid',null,lab),side=el('div','side',null,grid),plots=el('div','plots',null,grid);
+ let c1,c2;const tiles=el('div','tiles',null,side);
+ const upd=()=>{c1.redraw();c2.redraw();tiles.innerHTML=tl();};
+ slider(side,{label:'Time constant τ',min:0,max:3.2,step:0.01,value:S.ltau,fmt:v=>fmtT(Math.pow(10,v)),on:v=>{S.ltau=v;upd();}});
+ slider(side,{label:'Size of step Δ<sub>0</sub>',min:1,max:100,step:1,value:S.d0,fmt:v=>v+' mg/g',on:v=>{S.d0=v;upd();}});
+ slider(side,{label:'Tolerance ε',min:-4,max:0,step:0.05,value:S.leps,fmt:v=>Math.pow(10,v).toPrecision(2)+' mg/g',on:v=>{S.leps=v;upd();}});
+ el('p','sub','A good analytical balance resolves about 0.001 mg/g; an isotherm accurate to 1 % of a 100 mg/g capacity needs about 1 mg/g.',side);
+ function tl(){const t=need(),m=t/tau();return'<div class="tile hot"><small>time needed <i>t</i><sub>eq</sub></small><b>'+fmtT(t)+'</b></div><div class="tile"><small>in time constants</small><b>'+m.toFixed(2)+' τ</b></div><div class="tile good"><small>fraction complete</small><b>'+(S.d0>eps()?(100*(1-eps()/S.d0)).toFixed(3):'100')+' %</b></div>';}
+ const draw=log=>(c,w,h,P)=>{
+  const t=need(),T=Math.max(t*1.25,3*tau()),dl=Math.log10,ymax=dl(S.d0)+0.1,ymin=Math.min(dl(eps())-0.6,-1.5);
+  const fr=frame(c,w,h,P,log?{x0:0,x1:T,y0:ymin,y1:ymax,xl:'time',yl:'remaining distance Δ (mg/g), log scale',L:60,yticks:niceTicks(ymin,ymax,6).filter(Number.isInteger),yf:v=>Math.pow(10,v).toPrecision(1).replace(/\.0+(?=e|$)/,''),xf:v=>fmtT(v).replace(' min','m').replace(' days','d')}
+   :{x0:0,x1:T,y0:0,y1:S.d0*1.08,xl:'time',yl:'remaining distance Δ (mg/g)',xf:v=>fmtT(v).replace(' min','m').replace(' days','d')});
+  const f=x=>{const v=S.d0*Math.exp(-x/tau());return log?dl(Math.max(v,1e-12)):v;},ey=log?dl(eps()):eps();
+  c.strokeStyle=P.bad;c.lineWidth=1.6;c.setLineDash([6,4]);c.beginPath();c.moveTo(fr.L,fr.Y(ey));c.lineTo(fr.L+fr.pw,fr.Y(ey));c.stroke();c.setLineDash([]);txt(c,'tolerance ε',fr.L+fr.pw-6,fr.Y(ey)-6,P.bad,'right');
+  curve(c,f,fr,0,T,P.acc,3.2);
+  if(S.d0>eps()){c.strokeStyle=P.acc2;c.lineWidth=1.5;c.setLineDash([3,3]);c.beginPath();c.moveTo(fr.X(t),fr.T);c.lineTo(fr.X(t),fr.T+fr.ph);c.stroke();c.setLineDash([]);dot(c,fr.X(t),fr.Y(ey),6,P.acc2,P.bg);txt(c,'t_eq = '+fmtT(t),fr.X(t)-8,fr.T+16,P.acc2,t>T*.6?'right':'left','bold 13px system-ui');}
+  fr.end();};
+ const two=el('div','two',null,plots);
+ c1=makeCanvas(two,300,draw(false));c2=makeCanvas(two,300,draw(true));
+ upd();
+},
+quiz:[
+ {t:'How far towards equilibrium has an LDF process got after exactly one time constant τ?',a:'63.2 %',w:['50 %','86.5 %','99 %'],why:'1 − e<sup>−1</sup> = 0.632. The half-time is shorter, ln2·τ = 0.69 τ.'},
+ {t:'The step size Δ<sub>0</sub> doubles (same <i>k</i>, same tolerance ε). How much longer must you wait?',a:'By 0.69 τ, since <i>t</i><sub>eq</sub> = τ ln(Δ<sub>0</sub>/ε) grows with the logarithm of the ratio.',w:['Twice as long.','Four times as long.','No longer: the rate is the same.'],why:'Doubling Δ<sub>0</sub> adds ln 2 = 0.69 τ. This is why big steps are not much slower than small ones, but a smaller tolerance or a smaller <i>k</i> certainly is.'},
+ {t:'You tighten the tolerance ε by a factor of ten. The extra time needed is',a:'2.3 τ, in every case.',w:['Ten times longer overall.','Zero: it depends only on τ.','Half a time constant.'],why:'ln 10 = 2.3. Each decade of accuracy costs the same 2.3 τ, which is why a log plot of Δ against time is a straight line.'},
+ {task:'Set <b>Δ<sub>0</sub> = 20 mg/g</b> and <b>ε = 0.02 mg/g</b> (use the sliders), then choose the <b>time constant</b> so that the step needs <b>between 3 and 4 hours</b> (180 to 240 min).',
+  check(){if(Math.abs(S.d0-20)>0.5||Math.abs(S.leps-Math.log10(0.02))>0.04)return{ok:false,msg:'Set Δ<sub>0</sub> = 20 mg/g and ε = 0.020 mg/g first.'};const t=need();return t>=180&&t<=240?{ok:true}:{ok:false,msg:'The step needs '+fmtT(t)+'. Since <i>t</i><sub>eq</sub> = τ ln(1000) = 6.9 τ, you need τ between about 26 and 35 min.'};},
+  why:'t<sub>eq</sub> = τ ln(20/0.02) = 6.9 τ, so τ ≈ 30 min gives 207 min.'}
+]});
+})();
+
+/* ===== Lesson 4: reading k from data (the straight-line plot) ===== */
+(function(){
+const QS=60,TMAX=250,S={lk:-1.7,noise:0.4,err:0,seed:7};
+const K=()=>Math.pow(10,S.lk);
+let D=null;
+const gen=()=>{D=makeData(S.seed,K(),0,QS,S.noise,40,TMAX);};
+function lin(){ // returns plotted points and straight-line fit of ln(1-F) vs t
+ const qa=QS*(1+S.err/100),P=[];let drop=0;
+ for(let i=1;i<D.t.length;i++){const a=(qa-D.q[i])/qa;if(a>1e-9)P.push([D.t[i],Math.log(a)]);else drop++;}
+ if(P.length<3)return{P,drop,k:NaN};
+ let n=P.length,sx=0,sy=0,sxx=0,sxy=0;P.forEach(p=>{sx+=p[0];sy+=p[1];sxx+=p[0]*p[0];sxy+=p[0]*p[1];});
+ const b=(n*sxy-sx*sy)/(n*sxx-sx*sx),a=(sy-b*sx)/n;return{P,drop,k:-b,a,qa};}
+LESSONS.push({id:'L4',title:'Reading k from data',blurb:'The straight-line plot and its weak point',
+build(art){
+ gen();
+ el('div','prose',`<h3>Making the curve straight</h3>
+<p>From the LDF solution, (<i>q</i>* − <i>q</i>)/(<i>q</i>* − <i>q</i><sub>0</sub>) = e<sup>−<i>kt</i></sup>. Take the natural logarithm:</p>
+<div class="eq">ln( 1 − <i>F</i> ) = ln [ ( <i>q</i>* − <i>q</i> ) / ( <i>q</i>* − <i>q</i><sub>0</sub> ) ] = − <i>k t</i></div>
+<p>So if you plot ln(1 − <i>F</i>) against <i>t</i>, LDF data fall on a <b>straight line through the origin whose slope is −<i>k</i></b>. This is the standard way of finding <i>k</i> from an uptake curve, and a quick test of whether the model fits at all: curvature means the process is not a single exponential.</p>
+<div class="callout warn"><b class="t">The weak point: you need q*</b>The plot needs <i>q</i>*, which is exactly the thing you are trying to decide whether you have reached. If your assumed <i>q</i>* is a little too low, late data points with <i>q</i> &gt; <i>q</i>* cannot even be plotted (logarithm of a negative number). If it is a little too high, the late points sag towards zero slope, the line flattens and you underestimate <i>k</i>. The later in the experiment, the smaller the difference (<i>q</i>* − <i>q</i>) and the more it is dominated by the error in <i>q</i>*.</div>
+<p>Use the lab to see both effects. The <b>assumed</b> equilibrium amount is the real one multiplied by (1 + error).</p>`,art);
+ const lab=el('section','lab','<h3>Linearise it, and break it</h3><p class="lead">Synthetic noisy uptake data (true <i>q</i>* = 60 mg/g, <i>q</i><sub>0</sub> = 0). Left: the raw curve. Right: the straight-line plot using the assumed <i>q</i>*.</p>',art);
+ const grid=el('div','labgrid',null,lab),side=el('div','side',null,grid),plots=el('div','plots',null,grid);
+ let c1,c2;const tiles=el('div','tiles',null,side);
+ const upd=()=>{c1.redraw();c2.redraw();tiles.innerHTML=tl();};
+ slider(side,{label:'True rate constant <i>k</i>',min:-2.4,max:-1.2,step:0.01,value:S.lk,fmt:v=>Math.pow(10,v).toPrecision(2)+' /min',on:v=>{S.lk=v;gen();upd();}});
+ slider(side,{label:'Noise (std. dev.)',min:0.05,max:2,step:0.05,value:S.noise,fmt:v=>v.toFixed(2)+' mg/g',on:v=>{S.noise=v;gen();upd();}});
+ const se=slider(side,{label:'Error in assumed <i>q</i>*',min:-10,max:10,step:0.25,value:S.err,fmt:v=>(v>0?'+':'')+v.toFixed(2)+' %',on:v=>{S.err=v;upd();}});
+ const row=el('div','row',null,side);
+ button(row,'New noise',()=>{S.seed=Math.floor(Math.random()*1e6);gen();upd();});
+ button(row,'Correct q*',()=>{S.err=0;se.set(0,true);upd();});
+ function tl(){const f=lin(),ok=isFinite(f.k),r=ok?f.k/K():NaN;
+  return'<div class="tile"><small>true <i>k</i></small><b>'+K().toPrecision(3)+'</b></div><div class="tile hot"><small><i>k</i> from slope</small><b>'+(ok?f.k.toPrecision(3):'–')+'</b></div><div class="tile '+(ok&&Math.abs(r-1)<.05?'good':'badt')+'"><small>error in <i>k</i></small><b>'+(ok?((r-1)*100).toFixed(0)+' %':'–')+'</b></div>'+(f.drop?'<div class="tile badt"><small>points that cannot be plotted</small><b>'+f.drop+'</b></div>':'');}
+ c1=makeCanvas(plots,270,(c,w,h,P)=>{
+  const fr=frame(c,w,h,P,{x0:0,x1:TMAX,y0:0,y1:QS*1.12,xl:'time (min)',yl:'amount sorbed q (mg/g)'});
+  const qa=QS*(1+S.err/100);c.strokeStyle=P.bad;c.lineWidth=1.5;c.setLineDash([5,4]);c.beginPath();c.moveTo(fr.L,fr.Y(qa));c.lineTo(fr.L+fr.pw,fr.Y(qa));c.stroke();c.setLineDash([]);txt(c,'assumed q* = '+qa.toFixed(1),fr.L+8,fr.Y(qa)-6,P.bad);
+  curve(c,t=>ldfQ(t,K(),0,QS),fr,0,TMAX,P.acc,2);D.t.forEach((t,i)=>dot(c,fr.X(t),fr.Y(D.q[i]),3,P.c3));fr.end();});
+ c2=makeCanvas(plots,290,(c,w,h,P)=>{
+  const f=lin(),ymin=Math.min(-1,...f.P.map(p=>p[1]),-K()*TMAX*1.02);
+  const fr=frame(c,w,h,P,{L:56,x0:0,x1:TMAX,y0:Math.max(ymin,-8),y1:0.3,xl:'time (min)',yl:'ln(1 − F)',yf:v=>v.toFixed(v%1?1:0)});
+  curve(c,t=>-K()*t,fr,0,TMAX,P.ok,2,[6,4]);
+  if(isFinite(f.k))curve(c,t=>f.a-f.k*t,fr,0,TMAX,P.acc2,2.5);
+  f.P.forEach(p=>dot(c,fr.X(p[0]),fr.Y(p[1]),3.2,P.c3));fr.end();
+  legend(c,[['ideal line, slope −k_true',P.ok],['fitted line',P.acc2]],62,h-52+34);});
+ upd();
+},
+quiz:[
+ {t:'On a plot of ln(1 − <i>F</i>) against <i>t</i>, LDF data give',a:'a straight line through the origin with slope −<i>k</i>.',w:['a straight line with slope +<i>k</i> that does not pass through zero.','a horizontal line.','a curve that flattens at long times.'],why:'ln(1 − <i>F</i>) = −<i>kt</i>. Curvature is a warning that the process is not a single-rate LDF process.'},
+ {t:'If you assume a <i>q</i>* that is a little too high, what happens to the straight-line plot at long times?',a:'It sags towards a flatter slope, so the fitted <i>k</i> is too small and the experiment looks slower than it is.',w:['It stays perfectly straight.','It steepens, so <i>k</i> is overestimated.','Nothing: <i>q</i>* only matters for the intercept.'],why:'The logarithm of the small number (<i>q</i>*<sub>assumed</sub> − <i>q</i>) is dominated by the constant error in <i>q</i>*. Try +5 % in the lab.',hint:'Use the "Error in assumed q*" slider and watch the late points.'},
+ {t:'Why does the method get least reliable at the end of the experiment?',a:'The distance (<i>q</i>* − <i>q</i>) becomes tiny, so a small error in <i>q</i>* or in the noise is a large fraction of it, and the logarithm magnifies it.',w:['The balance drifts more at long times.','LDF stops being valid at long times.','The logarithm is undefined for small numbers.'],why:'It is the same problem as judging equilibrium by eye, now in a different guise: you cannot tell how close you are without knowing <i>q</i>*. Lesson 5 shows how to fit <i>q</i>* from the data instead.'},
+ {task:'Show the method failing: set the <b>error in assumed <i>q</i>*</b> to <b>at least +3 %</b> so that the <i>k</i> from the slope is <b>at least 15 % too low</b> (keep the true <i>k</i> and noise as they are).',
+  check(){const f=lin();if(S.err<3)return{ok:false,msg:'Raise the error in assumed q* to +3 % or more.'};const r=f.k/K();return r<=0.85?{ok:true}:{ok:false,msg:'<i>k</i> is only '+((1-r)*100).toFixed(0)+' % too low. Try a larger error in q*, or less noise.'};},
+  why:'A 3–5 % error in <i>q</i>* is entirely realistic when the experiment is stopped before true equilibrium: the last data point is mistaken for <i>q</i>*.'}
+]});
+})();
+
+/* ===== Lesson 5: fitting q*, and extrapolating early ===== */
+(function(){
+const QS=60,TMAX=500,N=100,S={lk:-2,noise:0.4,win:150,seed:11};
+const K=()=>Math.pow(10,S.lk);
+let D=null;
+const gen=()=>{D=makeData(S.seed,K(),0,QS,S.noise,N,TMAX);};
+function fitTo(T){const t=[],q=[];D.t.forEach((x,i)=>{if(x<=T){t.push(x);q.push(D.q[i]);}});return fitExp(t,q);}
+LESSONS.push({id:'L5',title:'Fitting equilibrium',blurb:'Predict q* and the finishing time from a partial curve',
+build(art){
+ gen();
+ el('div','prose',`<h3>Let the data tell you where q* is</h3>
+<p>Lesson 4 needed <i>q</i>* as an input. Better to treat it as an unknown and fit all three parameters of the LDF solution to the data collected so far:</p>
+<div class="eq"><i>q</i>(<i>t</i>) = <i>q</i><sub>∞</sub> + <i>A</i> e<sup>−<i>kt</i></sup>   (fit <i>q</i><sub>∞</sub>, <i>A</i>, <i>k</i>)</div>
+<p>The fitted <i>q</i><sub>∞</sub> is the <b>predicted equilibrium amount</b>, and <i>k</i> predicts how long the rest will take: 99 % complete at 4.6/<i>k</i>, 99.9 % at 6.9/<i>k</i>. The fit also gives an <b>uncertainty</b> on <i>q</i><sub>∞</sub>, which is the honest answer to "how close am I?".</p>
+<div class="callout warn"><b class="t">Extrapolation is only as good as the data window</b>If you have recorded less than about one time constant, the curve has barely begun to bend and many different (<i>q</i><sub>∞</sub>, <i>k</i>) pairs fit equally well. The prediction then has large error bars, and may be quite wrong while looking confident. As the window grows past 2–3 τ the error bars collapse.</div>
+<p>In the lab, drag the <b>data window</b>. The orange curve is the fit; the dotted line is what the fit predicts for the rest of the experiment. The lower graph shows how the predicted <i>q</i><sub>∞</sub> (with ±2σ bars) converges on the true value as the window grows.</p>`,art);
+ const lab=el('section','lab','<h3>How early can you predict?</h3><p class="lead">Synthetic data, true <i>q</i>* = 60 mg/g. Only the data inside the window are given to the fit.</p>',art);
+ const grid=el('div','labgrid',null,lab),side=el('div','side',null,grid),plots=el('div','plots',null,grid);
+ let c1,c2;const tiles=el('div','tiles',null,side);
+ const upd=()=>{c1.redraw();c2.redraw();tiles.innerHTML=tl();};
+ slider(side,{label:'True <i>k</i>',min:-2.4,max:-1.6,step:0.01,value:S.lk,fmt:v=>Math.pow(10,v).toPrecision(2)+' /min (τ = '+fmtT(Math.pow(10,-v))+')',on:v=>{S.lk=v;gen();upd();}});
+ slider(side,{label:'Noise (std. dev.)',min:0.05,max:2,step:0.05,value:S.noise,fmt:v=>v.toFixed(2)+' mg/g',on:v=>{S.noise=v;gen();upd();}});
+ slider(side,{label:'Data window',min:30,max:TMAX,step:5,value:S.win,fmt:v=>fmtT(v)+' ('+(v*K()).toFixed(1)+' τ)',on:v=>{S.win=v;upd();}});
+ button(el('div','row',null,side),'New noise',()=>{S.seed=Math.floor(Math.random()*1e6);gen();upd();});
+ function tl(){const f=fitTo(S.win);if(!f||!f.ok)return'<div class="tile badt"><small>fit</small><b>not defined</b></div>';
+  const lastq=D.q[Math.min(N,Math.round(S.win/(TMAX/N)))],tp=Math.log(100)/f.k,u=2*f.se[0];
+  return'<div class="tile hot"><small>predicted <i>q</i><sub>∞</sub> (±2σ)</small><b>'+f.c.toFixed(1)+' ± '+(u>99?'>99':u.toFixed(1))+'</b></div><div class="tile good"><small>true <i>q</i>*</small><b>'+QS+'</b></div><div class="tile"><small>predicted 99 % time</small><b>'+fmtT(tp)+'</b></div><div class="tile"><small>true 99 % time</small><b>'+fmtT(Math.log(100)/K())+'</b></div><div class="tile '+(Math.abs(f.c-lastq)<1?'good':'badt')+'"><small>still to go by fit</small><b>'+(f.c-lastq).toFixed(1)+'</b></div>';}
+ c1=makeCanvas(plots,290,(c,w,h,P)=>{
+  const fr=frame(c,w,h,P,{x0:0,x1:TMAX,y0:0,y1:QS*1.15,xl:'time (min)',yl:'amount sorbed q (mg/g)'});
+  c.fillStyle=P.acc;c.globalAlpha=.07;c.fillRect(fr.X(S.win),fr.T,fr.pw,fr.ph);c.globalAlpha=1;
+  c.strokeStyle=P.ok;c.lineWidth=1.5;c.setLineDash([2,4]);c.beginPath();c.moveTo(fr.L,fr.Y(QS));c.lineTo(fr.L+fr.pw,fr.Y(QS));c.stroke();c.setLineDash([]);txt(c,'true q*',fr.L+fr.pw-6,fr.Y(QS)-6,P.ok,'right');
+  const f=fitTo(S.win);
+  if(f&&f.ok){curve(c,t=>f.c+f.A*Math.exp(-f.k*t),fr,0,S.win,P.acc2,3);curve(c,t=>f.c+f.A*Math.exp(-f.k*t),fr,S.win,TMAX,P.acc2,2,[3,4]);
+   const u=Math.min(2*f.se[0],QS);c.fillStyle=P.acc2;c.globalAlpha=.16;c.fillRect(fr.L,fr.Y(f.c+u),fr.pw,Math.abs(fr.Y(f.c-u)-fr.Y(f.c+u)));c.globalAlpha=1;}
+  D.t.forEach((t,i)=>{const used=t<=S.win;c.globalAlpha=used?1:.28;dot(c,fr.X(t),fr.Y(D.q[i]),used?3:2.4,P.c3);});c.globalAlpha=1;
+  fr.end();
+  legend(c,[['data in window',P.c3],['fit',P.acc2]],fr.L+8,fr.T+ph0(fr)+16);});
+ function ph0(fr){return fr.ph-26;}
+ c2=makeCanvas(plots,250,(c,w,h,P)=>{
+  const fr=frame(c,w,h,P,{x0:0,x1:TMAX,y0:QS*0.55,y1:QS*1.45,xl:'length of data window (min)',yl:'predicted q∞ (mg/g)'});
+  c.strokeStyle=P.ok;c.lineWidth=1.5;c.setLineDash([2,4]);c.beginPath();c.moveTo(fr.L,fr.Y(QS));c.lineTo(fr.L+fr.pw,fr.Y(QS));c.stroke();c.setLineDash([]);
+  for(let T=30;T<=TMAX;T+=20){const f=fitTo(T);if(!f||!f.ok)continue;const u=Math.min(2*f.se[0],QS*.9),x=fr.X(T);c.strokeStyle=P.mut;c.lineWidth=1.2;c.beginPath();c.moveTo(x,fr.Y(f.c+u));c.lineTo(x,fr.Y(f.c-u));c.stroke();dot(c,x,fr.Y(f.c),3,P.acc2);}
+  c.strokeStyle=P.acc;c.lineWidth=2;c.beginPath();c.moveTo(fr.X(S.win),fr.T);c.lineTo(fr.X(S.win),fr.T+fr.ph);c.stroke();
+  fr.end();});
+ upd();
+},
+quiz:[
+ {t:'What is the main advantage of fitting <i>q</i><sub>∞</sub>, <i>A</i> and <i>k</i> together instead of using the straight-line plot?',a:'You do not have to assume <i>q</i>*: the fit predicts it, with an error bar.',w:['The fit needs no assumptions about the model.','The fit makes the noise disappear.','The fit is only possible at equilibrium.'],why:'The linear plot has equilibrium as an input. The fit makes it an output, and its uncertainty tells you how much to trust the prediction.'},
+ {t:'You have recorded only 0.5 τ of a step and the fit gives a confident-looking <i>q</i><sub>∞</sub>. What should worry you?',a:'The curve has barely bent, so many different (<i>q</i><sub>∞</sub>, <i>k</i>) combinations fit equally well; check the error bar.',w:['Nothing: a good fit is a good prediction.','The noise must be zero.','LDF cannot be fitted to short data.'],why:'Short windows leave <i>q</i><sub>∞</sub> and <i>k</i> strongly correlated. The ±2σ bar in the lab explodes at small windows for exactly this reason.'},
+ {t:'Which stopping rule makes best use of the fit?',a:'Stop when the fitted <i>q</i><sub>∞</sub> is stable from one analysis to the next and the current reading is within tolerance of it.',w:['Stop at the first time the fit converges.','Stop when the data reach 90 % of the first fit.','Always stop after 3 time constants of the first fit.'],why:'Two things must hold: the prediction must be trustworthy (stable, small error bar) <i>and</i> the data must have actually reached it. This is the logic used in lesson 8.'},
+ {task:'Keep the true <i>k</i> and noise as they are and choose a <b>data window of no more than 400 min</b> for which the <b>±2σ uncertainty on <i>q</i><sub>∞</sub> is below 1 mg/g</b> (read it from the first tile). How short can you make it?',
+  check(){const f=fitTo(S.win);if(!f||!f.ok)return{ok:false,msg:'The fit is not defined for this window.'};const u=2*f.se[0];if(u>=1)return{ok:false,msg:'The uncertainty is ±'+u.toFixed(2)+' mg/g: widen the window.'};if(S.win>400)return{ok:false,msg:'That works but is longer than needed. Try a shorter window.'};return{ok:true};},
+  why:'Beyond about 2 to 3 time constants the error bar shrinks quickly. Measuring for much longer than that adds little information on <i>q</i>*, which is the economy that the LDF model buys.'}
+]});
+})();
+
+/* ===== Lesson 6: why "dm/dt < threshold" is not enough ===== */
+(function(){
+const SYS=[{n:'Fast sample',k:0.1,col:'c4'},{n:'Slow sample',k:0.004,col:'c5'}],D0=20;
+const S={mode:'rate',lthr:-3,ltol:-1.5};
+const thr=()=>Math.pow(10,S.lthr),tol=()=>Math.pow(10,S.ltol);
+function stop(k){ // returns {t, rem}
+ if(S.mode==='rate'){const r0=k*D0;if(r0<=thr())return{t:0,rem:D0,imm:true};const t=Math.log(r0/thr())/k;return{t,rem:thr()/k};}
+ if(D0<=tol())return{t:0,rem:D0,imm:true};return{t:Math.log(D0/tol())/k,rem:tol()};}
+LESSONS.push({id:'L6',title:'Rate criteria and their trap',blurb:'The remaining distance is rate ÷ k',
+build(art){
+ el('div','prose',`<h3>The popular test: "mass change below a threshold"</h3>
+<p>Many instruments decide that a step is finished when the mass changes by less than a set amount per minute, for example d<i>m</i>/d<i>t</i> &lt; 0.002 % per minute over a few minutes. It is easy to implement and it is sensible, but the LDF equation shows exactly what it does and does not guarantee.</p>
+<p>Since the rate is <i>k</i> times the distance, we can turn it around:</p>
+<div class="eq">remaining distance Δ = ( d<i>q</i>/d<i>t</i> ) / <i>k</i></div>
+<p>A rate threshold <i>r</i> is therefore a threshold on the distance only if you divide by <i>k</i>: when the rate has fallen to <i>r</i>, the sample is still <b><i>r</i>/<i>k</i></b> away from equilibrium.</p>
+<div class="callout warn"><b class="t">The trap</b>The same rate threshold gives a small error for a fast sample and a large error for a slow one. A slow sample changes so slowly that it satisfies the rate test <i>almost immediately</i> while it is still a long way from the end. A sample can pass a dm/dt test and be 5, 10, or 50 % short of equilibrium. Samples with large particles, low pressures on steep isotherms, or strongly bound solvents are exactly the ones that are both slow and interesting.</div>
+<p>The repair is to use the LDF relation: estimate <i>k</i> (from the curve itself, lesson 4 or 5), then stop when <b>(rate) / <i>k</i> is below the error you can tolerate</b>. In the lab compare the two rules on the same two samples, each making a step of Δ<sub>0</sub> = 20 mg/g.</p>`,art);
+ const lab=el('section','lab','<h3>Same rule, two samples</h3><p class="lead">Fast sample: <i>k</i> = 0.1 /min. Slow sample: <i>k</i> = 0.004 /min, 25 times slower. Try the rate rule first (stop when dq/dt Try the rate rule first.lt; r), then the LDF rule (stop when (dq/dt)/k Try the rate rule first.lt; ε).</p>',art);
+ const grid=el('div','labgrid',null,lab),side=el('div','side',null,grid),plots=el('div','plots',null,grid);
+ let cv=[],cb;const tiles=el('div','tiles',null,side);
+ const upd=()=>{cv.forEach(c=>c.redraw());cb.redraw();tiles.innerHTML=tl();segs();};
+ const seg=el('div','seg',null,side);const bR=button(seg,'Rate rule',()=>{S.mode='rate';upd();});const bL=button(seg,'LDF rule',()=>{S.mode='ldf';upd();});
+ const segs=()=>{bR.classList.toggle('on',S.mode==='rate');bL.classList.toggle('on',S.mode==='ldf');sR.show(S.mode==='rate');sE.show(S.mode==='ldf');};
+ const sR=slider(side,{label:'Rate threshold <i>r</i>',min:-5,max:-1,step:0.05,value:S.lthr,fmt:v=>Math.pow(10,v).toExponential(1)+' mg/g/min',on:v=>{S.lthr=v;upd();}});
+ const sE=slider(side,{label:'Error tolerance ε',min:-3,max:0,step:0.05,value:S.ltol,fmt:v=>Math.pow(10,v).toPrecision(2)+' mg/g',on:v=>{S.ltol=v;upd();}});
+ function tl(){return SYS.map(s=>{const o=stop(s.k),p=100*o.rem/D0;
+   return'<div class="tile"><small>'+s.n+': stops at</small><b>'+(o.imm?'at once':fmtT(o.t))+'</b></div><div class="tile '+(p<=1?'good':'badt')+'"><small>'+s.n+': still missing</small><b>'+o.rem.toPrecision(2)+' mg/g ('+p.toFixed(p<1?2:0)+' %)</b></div>';}).join('');}
+ const two=el('div','two',null,plots);
+ SYS.forEach(s=>{cv.push(makeCanvas(two,270,(c,w,h,P)=>{
+  const o=stop(s.k),T=Math.max(o.t*1.35,5/s.k),fr=frame(c,w,h,P,{x0:0,x1:T,y0:0,y1:D0*1.08,xl:'time (min)',yl:'amount taken up (mg/g)',L:50,T:42});
+  c.strokeStyle=P.ok;c.lineWidth=1.5;c.setLineDash([2,4]);c.beginPath();c.moveTo(fr.L,fr.Y(D0));c.lineTo(fr.L+fr.pw,fr.Y(D0));c.stroke();c.setLineDash([]);
+  curve(c,t=>D0*(1-Math.exp(-s.k*t)),fr,0,T,P[s.col],3);
+  c.strokeStyle=P.acc2;c.lineWidth=2;c.beginPath();c.moveTo(fr.X(o.t),fr.T);c.lineTo(fr.X(o.t),fr.T+fr.ph);c.stroke();
+  const qs=D0-o.rem;dot(c,fr.X(o.t),fr.Y(qs),5,P.acc2,P.bg);
+  c.strokeStyle=P.bad;c.lineWidth=3;c.beginPath();c.moveTo(fr.X(o.t)+6,fr.Y(D0));c.lineTo(fr.X(o.t)+6,fr.Y(qs));c.stroke();
+  fr.end();txt(c,s.n+' (k = '+s.k+' /min)',fr.L,16,P.fg,'left','bold 13px system-ui');txt(c,'red bar = amount still missing',fr.L,32,P.bad);}));});
+ cb=makeCanvas(plots,150,(c,w,h,P)=>{
+  txt(c,'Error left at the moment the rule says "done" (% of the step)',12,20,P.fg,'left','bold 13px system-ui');
+  SYS.forEach((s,i)=>{const o=stop(s.k),p=100*o.rem/D0,y=36+i*44,x0=120,bw=w-x0-90;txt(c,s.n,12,y+17,P.mut);c.fillStyle=P.bg2;c.fillRect(x0,y,bw,24);c.fillStyle=p<=1?P.ok:P.bad;c.fillRect(x0,y,Math.max(2,bw*Math.min(1,p/100)),24);c.strokeStyle=P.line;c.strokeRect(x0,y,bw,24);txt(c,p.toFixed(p<1?2:1)+' %',x0+bw+8,y+17,P.fg);});});
+ upd();
+},
+quiz:[
+ {t:'At the moment the rate has fallen to <i>r</i>, the sample is still how far from equilibrium?',a:'<i>r</i>/<i>k</i>',w:['<i>r</i>·<i>k</i>','<i>r</i> itself','Exactly zero, by definition of the threshold.'],why:'From d<i>q</i>/d<i>t</i> = <i>k</i>Δ we get Δ = (d<i>q</i>/d<i>t</i>)/<i>k</i>. The rate alone is silent about the distance until you know <i>k</i>.'},
+ {t:'With the same rate threshold, a sample 25 times slower (smaller <i>k</i>) is left how much further from equilibrium?',a:'25 times further.',w:['The same distance.','25 times closer.','5 times further.'],why:'Δ = <i>r</i>/<i>k</i>: the distance is inversely proportional to <i>k</i>.'},
+ {t:'Which sample is most likely to be wrongly declared "at equilibrium" by a dm/dt rule?',a:'A slow one: large particles, a small diffusivity, or a steep part of the isotherm.',w:['A fast one with small particles.','One with a very small step size.','None: the rule is independent of kinetics.'],why:'Slow samples change slowly at <i>every</i> stage, so they cross the threshold early. This is how kinetically limited samples produce isotherm points that look good and are wrong.'},
+ {task:'Use the <b>rate rule</b> and choose the threshold <i>r</i> so that the <b>slow sample</b> is left less than <b>0.05 mg/g</b> from equilibrium (but does not stop at once).',
+  check(){if(S.mode!=='rate')return{ok:false,msg:'Switch to the rate rule.'};const o=stop(SYS[1].k);if(o.imm)return{ok:false,msg:'The threshold is so high that the slow sample stops at once.'};return o.rem<0.05?{ok:true}:{ok:false,msg:'The slow sample is still '+o.rem.toPrecision(2)+' mg/g away. You need <i>r</i> &lt; 0.05 × 0.004 = 2×10<sup>−4</sup> mg/g/min.'};},
+  why:'To make a rate rule safe for a slow sample you must set it far lower than the fast sample needs. Then the fast sample waits far longer than necessary. The LDF rule, which divides by <i>k</i>, needs no such compromise.'}
+]});
+})();
+
+/* ===== Lesson 7: where k comes from (diffusion) ===== */
+(function(){
+const S={lr:1.7,ld:-2,fmax:0.9};
+const R=()=>Math.pow(10,S.lr),Dd=()=>Math.pow(10,S.ld),sc=()=>R()*R()/Dd()/60;   // minutes per unit of Dt/r^2
+function solveX(F){let lo=0,hi=5;for(let i=0;i<60;i++){const m=(lo+hi)/2;if(fickSphere(m)<F)lo=m;else hi=m;}return(lo+hi)/2;}
+let _kf={};
+function kFit(fm){const key=fm.toFixed(3);if(_kf[key])return _kf[key];
+ const xm=solveX(fm),n=200,xs=[],Fs=[];for(let i=1;i<=n;i++){const x=xm*i/n;xs.push(x);Fs.push(fickSphere(x));}
+ const sse=k=>{let s=0;for(let i=0;i<n;i++){const d=Fs[i]-(1-Math.exp(-k*xs[i]));s+=d*d;}return s;};
+ let lo=2,hi=40;for(let i=0;i<70;i++){const a=lo+(hi-lo)*.382,b=lo+(hi-lo)*.618;if(sse(a)<sse(b))hi=b;else lo=a;}return _kf[key]=(lo+hi)/2;}
+const PI2=Math.PI*Math.PI;
+LESSONS.push({id:'L7',title:'Where k comes from',blurb:'Diffusion in particles, and where LDF is optimistic',
+build(art){
+ el('div','prose',`<h3>The physics behind <i>k</i></h3>
+<p>In a porous or crystalline particle the sorbate has to <b>diffuse</b> inwards (or outwards). Fick's second law for a sphere of radius <i>r</i> and diffusivity <i>D</i> has an exact solution, an infinite series:</p>
+<div class="eq"><i>F</i>(<i>t</i>) = 1 − (6/π²) Σ<sub><i>n</i>=1</sub><sup>∞</sup> (1/<i>n</i>²) exp( −<i>n</i>²π² <i>Dt</i>/<i>r</i>² )</div>
+<p>The LDF model replaces this series by one exponential. Glueckauf (1955) showed that the best single rate constant is</p>
+<div class="eq"><i>k</i> = 15 <i>D</i> / <i>r</i>²</div>
+<p>Two practical consequences follow at once. <b>Size matters enormously:</b> <i>k</i> goes as 1/<i>r</i>², so halving the particle size makes the step four times faster, and a 10-fold change in <i>D</i> (a 25 K change of temperature is often enough) changes the time by the same factor.</p>
+<div class="callout warn"><b class="t">LDF is an approximation, and it is optimistic at the end</b>The exact solution is not a single exponential. At the very start it is <i>faster</i> than LDF (∝ √<i>t</i>). At long times only the first term survives, and it decays with rate π²<i>D</i>/<i>r</i>² = 9.87 <i>D</i>/<i>r</i>², noticeably <i>slower</i> than 15 <i>D</i>/<i>r</i>². So a Glueckauf rate constant <b>under-estimates the time needed for the last few per cent</b>, by about a quarter for the last 1 %.</div>
+<p>This is why lesson 4 and 5 insisted on fitting the <b>tail</b> of your own data: the apparent <i>k</i> of the end of the curve is the one that matters for "has it finished?". In the lab, the exact (Fickian) curve is compared with LDF. The third curve is an LDF fitted to the exact one up to a chosen fraction <i>F</i><sub>max</sub>: fit more of the curve and the fitted <i>k</i> slides down towards 9.87 (in units of <i>D</i>/<i>r</i>²), the late-time value.</p>`,art);
+ const lab=el('section','lab','<h3>Exact diffusion versus LDF</h3><p class="lead">A spherical particle of radius <i>r</i> with diffusivity <i>D</i> takes up sorbate after a step. Compare the exact curve with the LDF approximations.</p>',art);
+ const grid=el('div','labgrid',null,lab),side=el('div','side',null,grid),plots=el('div','plots',null,grid);
+ let c1,c2;const tiles=el('div','tiles',null,side);
+ const upd=()=>{c1.redraw();c2.redraw();tiles.innerHTML=tl();};
+ slider(side,{label:'Particle radius <i>r</i>',min:0,max:3,step:0.01,value:S.lr,fmt:v=>(Math.pow(10,v)).toPrecision(3)+' µm',on:v=>{S.lr=v;upd();}});
+ slider(side,{label:'Diffusivity <i>D</i>',min:-5,max:2,step:0.01,value:S.ld,fmt:v=>Math.pow(10,v).toExponential(1)+' µm²/s',on:v=>{S.ld=v;upd();}});
+ slider(side,{label:'Fit LDF to exact curve up to <i>F</i><sub>max</sub>',min:0.5,max:0.999,step:0.001,value:S.fmax,fmt:v=>(v*100).toFixed(1)+' %',on:v=>{S.fmax=v;upd();}});
+ function tl(){const x99=solveX(.99),kf=kFit(S.fmax),tG=Math.log(100)/15*sc(),tF=x99*sc(),tFit=Math.log(100)/kf*sc();
+  return'<div class="tile"><small><i>k</i> = 15<i>D</i>/<i>r</i>² (Glueckauf)</small><b>'+(15/sc()).toPrecision(2)+' /min</b></div><div class="tile"><small>time to 99 %: exact</small><b>'+fmtT(tF)+'</b></div><div class="tile badt"><small>time to 99 %: LDF, 15<i>D</i>/<i>r</i>²</small><b>'+fmtT(tG)+'</b></div><div class="tile hot"><small>fitted <i>k</i> (units of <i>D</i>/<i>r</i>²)</small><b>'+kf.toFixed(2)+'</b></div><div class="tile '+(Math.abs(tFit/tF-1)<.05?'good':'badt')+'"><small>time to 99 %: fitted LDF</small><b>'+fmtT(tFit)+'</b></div>';}
+ const X1=()=>Math.max(solveX(.99)*1.25,0.45);
+ c1=makeCanvas(plots,300,(c,w,h,P)=>{
+  const xm=X1(),kf=kFit(S.fmax),fr=frame(c,w,h,P,{x0:0,x1:xm*sc(),y0:0,y1:1.04,xl:'time',yl:'fraction of equilibrium uptake F',xf:v=>fmtT(v).replace(' min','m').replace(' days','d')});
+  c.strokeStyle=P.ok;c.lineWidth=1.2;c.setLineDash([2,4]);c.beginPath();c.moveTo(fr.L,fr.Y(1));c.lineTo(fr.L+fr.pw,fr.Y(1));c.stroke();c.setLineDash([]);
+  curve(c,t=>fickSphere(t/sc()),fr,0,xm*sc(),P.acc,3.4,null,300);curve(c,t=>1-Math.exp(-15*t/sc()),fr,0,xm*sc(),P.acc2,2.4,[7,4]);curve(c,t=>1-Math.exp(-kf*t/sc()),fr,0,xm*sc(),P.c3,2.4,[2,4]);
+  fr.end();legend(c,[['exact (Fick)',P.acc],['LDF, k = 15D/r²',P.acc2],['LDF fitted to Fmax',P.c3]],fr.L+fr.pw-340,fr.T+fr.ph-12);});
+ c2=makeCanvas(plots,270,(c,w,h,P)=>{
+  const xm=Math.min(X1(),solveX(.9999)),kf=kFit(S.fmax),ymin=-8;
+  const fr=frame(c,w,h,P,{x0:0,x1:xm*sc(),y0:ymin,y1:0.3,xl:'time',yl:'ln(1 − F)',xf:v=>fmtT(v).replace(' min','m').replace(' days','d'),yf:v=>v.toFixed(0)});
+  curve(c,t=>Math.log(Math.max(1-fickSphere(t/sc()),1e-12)),fr,0,xm*sc(),P.acc,3.4,null,300);
+  curve(c,t=>-15*t/sc(),fr,0,xm*sc(),P.acc2,2.2,[7,4]);curve(c,t=>-PI2*t/sc()+Math.log(6/PI2),fr,0,xm*sc(),P.ok,2,[2,4]);curve(c,t=>-kf*t/sc(),fr,0,xm*sc(),P.c3,2,[2,4]);
+  fr.end();legend(c,[['exact',P.acc],['slope −15D/r²',P.acc2],['late-time asymptote, slope −π²D/r²',P.ok],['fitted',P.c3]],fr.L+8,fr.T+fr.ph-12);});
+ upd();
+},
+quiz:[
+ {t:'You grind a sample so that the particle radius is halved. Everything else is unchanged. How does the LDF rate constant change?',a:'It increases four times, so the step finishes in a quarter of the time.',w:['It doubles.','It halves.','It does not change.'],why:'<i>k</i> = 15<i>D</i>/<i>r</i>², so it scales as 1/<i>r</i>². Particle size is the cheapest way to speed up an experiment, and the biggest source of difference between samples of the same material.'},
+ {t:'Compared with the exact diffusion solution, where is the LDF model least reliable?',a:'At the very beginning (exact is faster) and in the long tail (exact decays more slowly than 15<i>D</i>/<i>r</i>²).',w:['In the middle of the curve only.','Everywhere equally.','It is exact for a sphere.'],why:'LDF is a one-exponential approximation to an infinite series. Its constant is chosen as a good compromise over the main part of the curve.'},
+ {t:'You want to predict when the last 1 % of a step will be done. Which <i>k</i> should you use?',a:'The <i>k</i> fitted to the late part of your own data.',w:['Always 15<i>D</i>/<i>r</i>² from the literature.','The <i>k</i> fitted to the first 30 seconds.','Any: they give the same answer.'],why:'Using 15<i>D</i>/<i>r</i>² predicts 99 % about a quarter too early, which is the dangerous direction for an equilibrium test. The tail of the real curve carries exactly the information you need.'},
+ {task:'Set the <b>diffusivity</b> to about <b>10<sup>−2</sup> µm²/s</b> and choose a <b>radius</b> so that the <b>exact time to 99 %</b> lies between <b>2 and 4 hours</b>.',
+  check(){if(Math.abs(S.ld+2)>0.08)return{ok:false,msg:'Set <i>D</i> to about 1.0×10<sup>−2</sup> µm²/s.'};const t=solveX(.99)*sc();return t>=120&&t<=240?{ok:true}:{ok:false,msg:'The exact time to 99 % is '+fmtT(t)+'. It scales as <i>r</i>²: adjust the radius (about 13 to 19 µm works).'};},
+  why:'t<sub>99</sub> ≈ 0.416 <i>r</i>²/<i>D</i>. For <i>D</i> = 0.01 µm²/s and <i>r</i> = 16 µm that is about 3 hours.'}
+]});
+})();
+
+/* ===== Lesson 8: a whole isotherm, step by step ===== */
+(function(){
+const QM=100,B=15,K0=0.12,G=120,CAP=1500,MINT=10;
+const PADS=[0.02,0.05,0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,0.95];
+const SEQ=PADS.map(p=>({p,dir:1})).concat(PADS.slice(0,-1).reverse().map(p=>({p,dir:-1})));
+const qeq=p=>QM*B*p/(1+B*p),kstep=p=>K0/(1+(QM*B/((1+B*p)*(1+B*p)))/G);
+const S={mode:'rate',ltime:1.7,lthr:-2.5,ltol:-0.5};
+function run(){
+ const T=Math.pow(10,S.ltime),thr=Math.pow(10,S.lthr),tol=Math.pow(10,S.ltol),steps=[];let q=0,tt=0;
+ SEQ.forEach(s=>{const qs=qeq(s.p),k=kstep(s.p),D=Math.abs(qs-q);let t;
+  if(S.mode==='time')t=T;
+  else if(S.mode==='rate')t=k*D>thr?Math.log(k*D/thr)/k:0;
+  else t=D>tol?Math.log(D/tol)/k:0;
+  const capped=t>CAP;t=Math.min(CAP,Math.max(MINT,t));
+  const qe=qs+(q-qs)*Math.exp(-k*t);steps.push({p:s.p,dir:s.dir,qs,k,q0:q,t,t0:tt,qe,err:qe-qs,capped});q=qe;tt+=t;});
+ const ads={},des={};steps.forEach(s=>{(s.dir>0?ads:des)[s.p]=s;});
+ let gap=0;PADS.forEach(p=>{if(ads[p]&&des[p])gap=Math.max(gap,des[p].qe-ads[p].qe);});
+ return{steps,total:tt,maxErr:Math.max(...steps.map(s=>Math.abs(s.err))),gap,capped:steps.filter(s=>s.capped).length};}
+LESSONS.push({id:'L8',title:'A whole isotherm',blurb:'Stopping rules compared on a 23-step experiment',
+build(art){
+ el('div','prose',`<h3>Putting the rules to work</h3>
+<p>A real isotherm is a staircase of pressure (or humidity) steps, up and then down. Every step has its own <i>k</i>, and <i>k</i> is rarely constant along an isotherm. Where the isotherm is steep (low pressure, strong binding) a small pressure change moves a lot of material, so the particle has to take up or release much more per unit of driving pressure and the step is much slower. In this model <i>k</i> falls by roughly a factor of 8 between the highest and lowest pressures, so the slowest steps take hours.</p>
+<p>The underlying isotherm here is completely <b>reversible</b>: the desorption branch must retrace the sorption branch. If you see a loop in the lab, it is an artefact of stopping too soon.</p>
+<div class="callout"><b class="t">Three stopping rules</b><ul style="margin:.3em 0 0;padding-left:1.2em"><li><b>Fixed time</b>: every step runs for the same time. Simple, but wasteful for fast steps and wrong for slow ones.</li>
+<li><b>Rate rule</b>: stop when dq/dt falls below <i>r</i>. Adapts to the step but ignores <i>k</i> (lesson 6).</li>
+<li><b>LDF rule</b>: stop when (dq/dt)/<i>k</i> falls below ε. Directly controls the error. (Here <i>k</i> is taken as known; in practice you fit it as in lesson 5.)</li></ul></div>
+<p>Run each rule and watch three numbers: the <b>total time</b>, the <b>largest error</b> in any point, and the <b>apparent hysteresis</b>.</p>`,art);
+ const lab=el('section','lab','<h3>Run the experiment</h3><p class="lead">12 steps up from 0.02 to 0.95 of saturation pressure, then 11 steps back down. Only the stopping rule is yours to choose.</p>',art);
+ const grid=el('div','labgrid',null,lab),side=el('div','side',null,grid),plots=el('div','plots',null,grid);
+ let c1,c2;const tiles=el('div','tiles',null,side);let R=run();
+ const upd=()=>{R=run();c1.redraw();c2.redraw();tiles.innerHTML=tl();segs();};
+ const seg=el('div','seg',null,side);const bt=button(seg,'Fixed time',()=>{S.mode='time';upd();}),br=button(seg,'Rate rule',()=>{S.mode='rate';upd();}),bl=button(seg,'LDF rule',()=>{S.mode='ldf';upd();});
+ const sT=slider(side,{label:'Time per step',min:1,max:3,step:0.02,value:S.ltime,fmt:v=>fmtT(Math.pow(10,v)),on:v=>{S.ltime=v;upd();}});
+ const sR=slider(side,{label:'Rate threshold <i>r</i>',min:-5,max:-1,step:0.05,value:S.lthr,fmt:v=>Math.pow(10,v).toExponential(1)+' mg/g/min',on:v=>{S.lthr=v;upd();}});
+ const sE=slider(side,{label:'Tolerance ε',min:-3,max:1,step:0.05,value:S.ltol,fmt:v=>Math.pow(10,v).toPrecision(2)+' mg/g',on:v=>{S.ltol=v;upd();}});
+ const segs=()=>{bt.classList.toggle('on',S.mode==='time');br.classList.toggle('on',S.mode==='rate');bl.classList.toggle('on',S.mode==='ldf');sT.show(S.mode==='time');sR.show(S.mode==='rate');sE.show(S.mode==='ldf');};
+ function tl(){return'<div class="tile hot"><small>total experiment time</small><b>'+fmtT(R.total)+'</b></div><div class="tile '+(R.maxErr<1?'good':'badt')+'"><small>largest error in a point</small><b>'+R.maxErr.toFixed(2)+' mg/g</b></div><div class="tile '+(R.gap<1?'good':'badt')+'"><small>apparent hysteresis gap</small><b>'+R.gap.toFixed(2)+' mg/g</b></div>'+(R.capped?'<div class="tile badt"><small>steps cut off at '+fmtT(CAP)+'</small><b>'+R.capped+'</b></div>':'');}
+ c1=makeCanvas(plots,330,(c,w,h,P)=>{
+  const fr=frame(c,w,h,P,{x0:0,x1:1,y0:0,y1:QM*1.05,xl:'relative pressure p/p₀',yl:'amount sorbed (mg/g)'});
+  curve(c,p=>qeq(p),fr,0,1,P.ok,2.5,[6,4],200);
+  poly(c,R.steps.filter(s=>s.dir>0).map(s=>[fr.X(s.p),fr.Y(s.qe)]),P.acc,1.6);poly(c,R.steps.filter(s=>s.dir<0).map(s=>[fr.X(s.p),fr.Y(s.qe)]),P.acc2,1.6);
+  R.steps.forEach(s=>{if(s.dir>0)dot(c,fr.X(s.p),fr.Y(s.qe),4.5,P.acc);else{dot(c,fr.X(s.p),fr.Y(s.qe),4.5,P.bg,P.acc2);}});
+  fr.end();legend(c,[['true isotherm (reversible)',P.ok],['sorption points',P.acc],['desorption points',P.acc2]],fr.L+fr.pw-430,fr.T+fr.ph-12);});
+ c2=makeCanvas(plots,250,(c,w,h,P)=>{
+  const tmax=R.total,fr=frame(c,w,h,P,{x0:0,x1:tmax/60,y0:0,y1:QM*1.05,xl:'experiment time (h)',yl:'amount (mg/g)'});
+  R.steps.forEach(s=>{const x0=fr.X(s.t0/60),x1=fr.X((s.t0+s.t)/60);c.strokeStyle=P.ok;c.lineWidth=1.4;c.setLineDash([3,3]);c.beginPath();c.moveTo(x0,fr.Y(s.qs));c.lineTo(x1,fr.Y(s.qs));c.stroke();c.setLineDash([]);
+   c.strokeStyle=P.grid;c.beginPath();c.moveTo(x0,fr.T);c.lineTo(x0,fr.T+fr.ph);c.stroke();
+   const pts=[];for(let i=0;i<=24;i++){const tt=s.t*i/24;pts.push([fr.X((s.t0+tt)/60),fr.Y(ldfQ(tt,s.k,s.q0,s.qs))]);}poly(c,pts,s.dir>0?P.acc:P.acc2,2.2);});
+  fr.end();txt(c,'dashed = true equilibrium of each step; the curve falls short of it when a step is cut early',fr.L+8,fr.T+16,P.mut);});
+ upd();
+},
+quiz:[
+ {t:'A sorption and desorption branch that do not coincide could be real hysteresis. How can you tell, in this lab, that it is only an artefact?',a:'The gap shrinks, and disappears, when each step is allowed more time.',w:['The gap is the same whatever the step time.','Artefacts only appear on the sorption branch.','Real and artefact loops cannot be distinguished at all.'],why:'A real thermodynamic loop (pore condensation, structural change) does not close when you wait longer. A kinetic one does. Repeating one step with a longer hold is the standard test.'},
+ {t:'Why are the steps at the lowest pressures the slowest here?',a:'The isotherm is very steep there, so a small pressure step moves a large amount of material and the effective rate constant is small.',w:['The balance is less accurate.','The particle is larger.','There is not enough gas.'],why:'Apparent diffusivity is divided by the isotherm slope. Steep, favourable isotherms mean slow equilibration: so low pressures in microporous materials need the longest holds.'},
+ {t:'What is wrong with giving every step the same fixed time, say 60 minutes?',a:'It is far too long for fast steps and too short for slow ones, so you waste time and also get errors.',w:['Nothing, as long as the time is 60 minutes or more.','It makes the isotherm hysteretic by definition.','It violates the LDF model.'],why:'Time needed is proportional to 1/<i>k</i>, which varies enormously between steps. Any single number is a compromise.'},
+ {task:'Choose the <b>LDF rule</b> with a tolerance such that the <b>largest error is below 0.4 mg/g</b> and the <b>whole experiment takes less than 30 h</b>.',
+  check(){if(S.mode!=='ldf')return{ok:false,msg:'Select the LDF rule.'};if(R.maxErr>=0.4)return{ok:false,msg:'The largest error is '+R.maxErr.toFixed(2)+' mg/g: lower ε.'};if(R.total>=1800)return{ok:false,msg:'Accurate, but it takes '+fmtT(R.total)+'. Allow a slightly larger ε.'};return{ok:true};},
+  why:'Because the LDF rule scales the waiting time to each step, every point has about the same small error and no time is spent on steps that are already fast.'}
+]});
+})();
+
+/* ===== Lesson 9: putting it together ===== */
+(function(){
+LESSONS.push({id:'L9',title:'Putting it together',blurb:'A checklist for judging equilibrium, and the final test',
+build(art){
+ const sb=el('section','lab','<h3>Your progress</h3>',art);
+ const tb=el('table','tbl',null,sb);
+ tb.innerHTML='<thead><tr><th>Lesson</th><th class="c">Questions answered</th><th class="c">Right first time</th></tr></thead>';
+ const bd=el('tbody',null,null,tb);
+ LESSONS.slice(0,8).forEach((L,i)=>{const s=lessonStat(L);el('tr',null,'<td>'+(i+1)+'. '+L.title+'</td><td class="c">'+s.done+' / '+s.n+'</td><td class="c">'+s.first+'</td>',bd);});
+ el('div','prose',`<h3>The whole story in one page</h3>
+<div class="eq">d<i>q</i>/d<i>t</i> = <i>k</i>(<i>q</i>* − <i>q</i>) &nbsp;⇒&nbsp; Δ(<i>t</i>) = Δ<sub>0</sub> e<sup>−<i>t</i>/τ</sup> &nbsp;⇒&nbsp; <i>t</i><sub>eq</sub> = τ ln(Δ<sub>0</sub>/ε) &nbsp;and&nbsp; Δ = (d<i>q</i>/d<i>t</i>)/<i>k</i></div>
+<div class="flow">
+<div><b>Look is not enough</b><br>A curve always looks flat eventually. The picture depends on the axes, not on the physics (lesson 1).</div>
+<div><b>Know your τ</b><br>Time to 99 % is 4.6 τ; 99.9 % is 6.9 τ. Each factor of ten in accuracy adds 2.3 τ (lesson 3).</div>
+<div><b>Get <i>k</i> from the tail</b><br>Straight-line plot if you trust <i>q</i>*; otherwise a three-parameter fit (lessons 4 and 5). Fit the late part: the exact diffusion tail is slower than 15<i>D</i>/<i>r</i>² (lesson 7).</div>
+<div><b>Divide the rate by <i>k</i></b><br>A rate threshold alone lets slow samples stop early. (rate)/<i>k</i> is the distance left (lesson 6).</div>
+<div><b>Check by repeating</b><br>A loop that shrinks on a longer hold is an artefact, not hysteresis (lesson 8).</div></div>
+<h3>A practical recipe</h3>
+<ol class="steps">
+<li>Record the step and let it run for at least 2 to 3 τ of the expected rate (or a fixed minimum).</li>
+<li>Fit <i>q</i><sub>∞</sub>, <i>A</i> and <i>k</i> to the data so far. Do this repeatedly as data arrive.</li>
+<li>Accept the point when the fitted <i>q</i><sub>∞</sub> is stable, its error bar is below your tolerance, and the current reading is within tolerance of it (the same as (rate)/<i>k</i> &lt; ε).</li>
+<li>Set a maximum time as a safety net, and <b>flag</b> any point that was stopped by the time limit rather than by the equilibrium test.</li>
+<li>For a few steps, especially the slowest, run a second, much longer hold and confirm that the amount does not move.</li></ol>
+<div class="callout warn"><b class="t">Where the model stops being true</b>LDF assumes a single dominant resistance with one rate constant. Real samples can show two time scales (fast surface or macropore uptake followed by slow micropore uptake), heat release that makes the sample warm during sorption, structural changes that continue for days, or a <i>k</i> that changes during one step. Then the log plot is curved and no single τ exists. The method still helps: it tells you that the process is <i>not</i> a single exponential, and you must wait for the slow tail.</div>
+<p>Finish with the final test below: eight mixed questions.</p>`,art);
+},
+quiz:[
+ {t:'In the LDF model, what controls how fast a sample approaches equilibrium?',a:'The rate constant <i>k</i>, through the gap Δ: d<i>q</i>/d<i>t</i> = <i>k</i>Δ.',w:['Only the size of the pressure step.','Only the final amount <i>q</i>*.','Nothing; the rate is constant.'],why:'Lesson 2.'},
+ {t:'A step has τ = 40 min. How long until it is within 0.1 % of the step size of equilibrium?',a:'About 4.6 hours (6.9 τ).',w:['About 40 minutes.','About 2 hours (3 τ).','About 40 hours.'],why:'<i>t</i> = τ ln(1000) = 6.9 τ = 276 min.'},
+ {t:'You double the step size but keep the same absolute tolerance. The waiting time',a:'increases by τ ln 2 ≈ 0.69 τ.',w:['doubles.','is unchanged.','increases by τ ln 10.'],why:'Only the log of Δ<sub>0</sub>/ε enters.'},
+ {t:'A sample passes a "dm/dt below 0.0005 mg/g/min" test after a few minutes. Which fact would make you suspicious?',a:'Its <i>k</i> is small, so the distance left is (rate)/<i>k</i>, which may be large.',w:['Its τ is short.','Its step is small.','The balance is quiet.'],why:'Lesson 6: a slow sample is always changing slowly.'},
+ {t:'Why is the end of the uptake curve a poor place to <i>assume</i> a value of <i>q</i>*?',a:'Because the difference (<i>q</i>* − <i>q</i>) is tiny there, and any error in <i>q</i>* is a large part of it.',w:['The balance is least accurate there.','The curve is no longer exponential.','<i>q</i>* is undefined until the end.'],why:'Lesson 4: fit <i>q</i>* instead and look at its uncertainty.'},
+ {t:'Real diffusion in a spherical particle approaches equilibrium more slowly in the tail than 15<i>D</i>/<i>r</i>² suggests. The practical consequence is',a:'a Glueckauf-based prediction of "99 % done" comes too early, so use the <i>k</i> from the tail of the data.',w:['LDF can never be used.','Equilibrium is reached sooner than predicted.','Nothing, the difference is negligible.'],why:'Lesson 7: the late-time rate constant is π²<i>D</i>/<i>r</i>², about 35 % smaller.'},
+ {t:'The desorption branch of an isotherm lies above the sorption branch at low pressure, and shrinks if you let every step run ten times longer. What is it?',a:'A kinetic artefact from stopping before equilibrium.',w:['True thermodynamic hysteresis.','A balance calibration error.','A sign that the sample is amorphous.'],why:'Lesson 8: real hysteresis does not close when you wait longer.'},
+ {t:'Which stopping rule directly limits the error left in every point, without wasting time on fast steps?',a:'Stop when (rate)/<i>k</i> falls below the tolerance ε.',w:['Stop when the rate falls below a fixed value.','Stop after a fixed time.','Stop when the curve looks flat.'],why:'Lessons 6 and 8.'}
+]});
+})();
+
+start();
+</script>
+</body>
+</html>
+

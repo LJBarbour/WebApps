@@ -1,0 +1,887 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The phase problem</title>
+<style>
+:root{--bg:#f1f5fa;--panel:#ffffff;--panel2:#e6eef8;--fg:#13203a;--mut:#41526b;--acc:#1457b8;--acc2:#b4500a;--ok:#13703a;--bad:#b3261e;--line:#bccadd;--grid:#d9e3ef;--hdr:#0f4a96;--c3:#6b3fc4;--c4:#12803f;--c5:#c2185b;--okbg:#e2f5e9;--badbg:#fbe6e4;--tipbg:#e8f1fd}
+:root[data-theme=dark]{--bg:#0e131a;--panel:#17202b;--panel2:#212d3c;--fg:#e9eff7;--mut:#adbdd1;--acc:#62b4ff;--acc2:#ffb561;--ok:#79d99a;--bad:#ff9a96;--line:#33445a;--grid:#273445;--hdr:#0c2b57;--c3:#b99bff;--c4:#6fd69a;--c5:#ff8fb3;--okbg:#14301f;--badbg:#3a1a1a;--tipbg:#172a42}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 system-ui,"Segoe UI",sans-serif}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;padding:10px 18px;background:var(--hdr);color:#fff;min-height:52px}
+header h1{margin:0;font-size:20px;font-weight:600}
+header h1 span{color:#a9d6ff}
+.ver{font-size:12px;opacity:.9;margin-left:8px;font-weight:400}
+.hdr-r{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+header button{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.55)}
+header button:hover{background:rgba(255,255,255,.18);border-color:#fff}
+.pill{background:rgba(255,255,255,.16);padding:3px 11px;border-radius:99px;font-size:13px}
+button,select,input{font:inherit;color:inherit}
+button{background:transparent;border:1px solid var(--line);border-radius:7px;padding:5px 12px;cursor:pointer;color:var(--fg)}
+button:hover{border-color:var(--acc);color:var(--acc)}
+button:disabled{opacity:.55;cursor:default}
+button.on{border-color:var(--acc);color:var(--acc);font-weight:600}
+select{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:4px 6px;color:var(--fg)}
+.shell{display:grid;grid-template-columns:272px minmax(0,1fr);min-height:calc(100vh - 52px)}
+#side{background:var(--panel);border-right:1px solid var(--line);padding:14px 10px;position:sticky;top:0;align-self:start;height:calc(100vh - 52px);overflow:auto}
+#side button.nv{display:flex;gap:10px;width:100%;text-align:left;align-items:flex-start;border:1px solid transparent;border-radius:9px;padding:8px 10px;margin:2px 0;color:var(--fg)}
+#side button.nv:hover{background:var(--panel2)}
+#side button.nv.on{background:var(--panel2);border-color:var(--acc)}
+.num{flex:none;width:26px;height:26px;border-radius:50%;border:2px solid var(--acc);color:var(--acc);display:grid;place-items:center;font-weight:700;font-size:13px;margin-top:1px}
+.nv.done .num{background:var(--ok);border-color:var(--ok);color:#fff}
+.nv b{display:block;font-weight:600;line-height:1.25}
+.nv small{color:var(--mut);display:block;line-height:1.3}
+main{padding:18px 24px 60px;max-width:1200px;width:100%;margin:0 auto;min-width:0}
+@media(max-width:900px){.shell{grid-template-columns:1fr}#side{position:static;height:auto;display:flex;overflow-x:auto;border-right:none;border-bottom:1px solid var(--line)}#side button.nv{min-width:190px}main{padding:14px 12px 50px}}
+main h2{margin:0 0 2px;font-size:26px}
+.kicker{color:var(--acc);font-weight:700;font-size:14px}
+.prose,.lab,.quiz{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 22px;margin:14px 0}
+.prose p{margin:.6em 0}.prose ul{margin:.4em 0;padding-left:1.3em}.prose li{margin:.25em 0}
+.prose h3,.lab h3,.quiz h3{margin:0 0 8px;font-size:18px;color:var(--acc)}
+.lab>p.lead{margin:.2em 0 .8em;color:var(--mut)}
+.eq{background:var(--panel2);border-radius:8px;padding:9px 14px;margin:10px 0;text-align:center;font:italic 17px/1.6 "Cambria Math",Cambria,Georgia,serif;overflow-x:auto}
+.eq span.n{font-style:normal}
+.callout{border-left:4px solid var(--acc);background:var(--tipbg);padding:9px 14px;border-radius:0 8px 8px 0;margin:12px 0}
+.callout.warn{border-color:var(--acc2)}
+.callout b.t{display:block;margin-bottom:2px}
+.labgrid{display:grid;grid-template-columns:300px minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:900px){.labgrid{grid-template-columns:1fr}}
+.side{min-width:0}
+.ctl{margin:7px 0}
+.ctl label{display:flex;justify-content:space-between;gap:8px;color:var(--mut);font-size:13px}
+.ctl label b{color:var(--fg);font-weight:600}
+.ctl input[type=range]{width:100%;accent-color:var(--acc);margin:2px 0}
+.ctl select{width:100%}
+.cv{width:100%;display:block;background:var(--panel);border:1px solid var(--line);border-radius:10px;touch-action:none}
+.plots{display:flex;flex-direction:column;gap:10px;min-width:0}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.four{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+@media(max-width:700px){.two,.three,.four{grid-template-columns:1fr 1fr}}
+.cap{font-size:13px;color:var(--mut);margin:0 0 3px;text-align:center}
+.cap b{color:var(--fg)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+.chk{display:flex;gap:6px;align-items:center;margin:6px 0;font-size:14px;cursor:pointer}
+.read{background:var(--panel2);border-radius:8px;padding:8px 12px;font-size:14px;margin:6px 0}
+.read b{color:var(--acc2)}
+.sub{color:var(--mut);font-size:13px}
+.hr{border:none;border-top:1px solid var(--line);margin:12px 0}
+.q{border-top:1px solid var(--line);padding:13px 0}
+.q:first-of-type{border-top:none}
+.qt{font-weight:600;margin-bottom:8px}
+.opts{display:grid;gap:6px}
+.opt{text-align:left;padding:8px 12px;background:var(--panel);line-height:1.4}
+.opt.ok{background:var(--okbg);border-color:var(--ok);color:var(--fg)}
+.opt.bad{background:var(--badbg);border-color:var(--bad);color:var(--fg);opacity:.85}
+.fb{margin-top:8px;font-size:14px}
+.fb.ok,.fb.bad{padding:8px 12px;border-radius:8px}
+.fb.ok{background:var(--okbg);border:1px solid var(--ok)}
+.fb.bad{background:var(--badbg);border:1px solid var(--bad)}
+.tag{border:1px solid var(--acc2);color:var(--acc2);border-radius:5px;padding:0 6px;font-size:12px;font-weight:700;margin-right:4px}
+.pager{display:flex;justify-content:space-between;gap:10px;margin:18px 0}
+.tbl{border-collapse:collapse;width:100%;font-size:14px}
+.tbl th,.tbl td{border-bottom:1px solid var(--line);padding:5px 8px;text-align:left;vertical-align:middle}
+.tbl th{color:var(--mut);font-weight:600}
+.tbl td.c,.tbl th.c{text-align:center}
+.sg{padding:1px 9px;min-width:30px}
+.sg.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.bar{height:10px;background:var(--panel2);border-radius:5px;overflow:hidden;border:1px solid var(--line)}
+.bar>i{display:block;height:100%;background:var(--acc)}
+.flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:10px 0}
+.flow>div{background:var(--panel2);border-radius:10px;padding:10px 12px;border:1px solid var(--line)}
+.flow b{color:var(--acc)}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:grid;place-items:center;z-index:9}
+.modal[hidden]{display:none}
+.sheet{background:var(--panel);max-width:780px;width:92%;max-height:88vh;overflow:auto;border-radius:12px;padding:18px 26px;border:1px solid var(--line)}
+.sheet h3{color:var(--acc);margin:16px 0 6px}
+.sheet dt{font-weight:600;margin-top:6px}.sheet dd{margin:0 0 0 14px;color:var(--mut)}
+sub,sup{line-height:0}
+</style>
+</head>
+<body>
+<header>
+ <h1>The phase <span>problem</span><span class="ver">(21:29, 26/11/2026)</span></h1>
+ <div class="hdr-r"><span id="score" class="pill"></span><button id="bGuide" type="button">Guide</button><button id="bTheme" type="button">Dark theme</button></div>
+</header>
+<div class="shell"><nav id="side"></nav><main id="main"></main></div>
+<div id="modal" class="modal" hidden><div class="sheet" id="sheet"></div></div>
+<script>
+
+'use strict';
+/* ===== core: helpers, canvases, FFT, quiz engine, navigation ===== */
+const LESSONS=[];
+const TAU=Math.PI*2, DEG=Math.PI/180;
+const $=(s,r)=>(r||document).querySelector(s);
+function el(tag,cls,html,parent){const e=document.createElement(tag);if(cls)e.className=cls;if(html!=null)e.innerHTML=html;if(parent)parent.appendChild(e);return e;}
+function mulberry(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function hashStr(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return h>>>0;}
+const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v);}catch(e){return d;}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}};
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const mod1=x=>x-Math.floor(x);
+const wrapDeg=d=>((d%360)+360)%360;
+
+/* ---------- palette & canvases ---------- */
+let _pal=null;
+function pal(){if(_pal)return _pal;const g=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  _pal={bg:g('--panel'),bg2:g('--panel2'),fg:g('--fg'),mut:g('--mut'),acc:g('--acc'),acc2:g('--acc2'),ok:g('--ok'),bad:g('--bad'),grid:g('--grid'),line:g('--line'),c3:g('--c3'),c4:g('--c4'),c5:g('--c5')};return _pal;}
+let CVS=[];
+function makeCanvas(parent,height,draw){
+  const c=document.createElement('canvas');c.className='cv';c.style.height=height+'px';parent.appendChild(c);
+  const o={c,draw,w:0,h:height,redraw(){
+    const r=c.getBoundingClientRect();if(r.width<5)return;const w=Math.round(r.width),h=height,d=window.devicePixelRatio||1;
+    if(c.width!==Math.round(w*d)||c.height!==Math.round(h*d)){c.width=Math.round(w*d);c.height=Math.round(h*d);}
+    const x=c.getContext('2d');x.setTransform(d,0,0,d,0,0);x.clearRect(0,0,w,h);o.w=w;x.save();try{draw(x,w,h,pal(),o);}finally{x.restore();}}};
+  o.ro=new ResizeObserver(()=>o.redraw());o.ro.observe(c);CVS.push(o);o.redraw();return o;}
+function clearCanvases(){CVS.forEach(o=>o.ro.disconnect());CVS=[];}
+function redrawAll(){CVS.forEach(o=>o.redraw());}
+function txt(c,s,x,y,col,al,font){c.fillStyle=col;c.textAlign=al||'left';c.font=font||'13px system-ui,"Segoe UI",sans-serif';c.textBaseline='alphabetic';c.fillText(s,x,y);}
+function dragCanvas(c,down,move,up){let on=false;
+  const pos=e=>{const r=c.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top];};
+  c.addEventListener('pointerdown',e=>{const p=pos(e);if(down(p[0],p[1],e)!==false){on=true;c.setPointerCapture(e.pointerId);e.preventDefault();}});
+  c.addEventListener('pointermove',e=>{const p=pos(e);if(on)move(p[0],p[1],e);else if(up&&up.hover)up.hover(p[0],p[1]);});
+  const end=e=>{if(on){on=false;if(typeof up==='function')up();}};c.addEventListener('pointerup',end);c.addEventListener('pointercancel',end);}
+
+/* ---------- controls ---------- */
+function slider(parent,o){
+  const d=el('div','ctl',null,parent);const lab=el('label',null,'<span>'+o.label+'</span><b></b>',d);const out=lab.querySelector('b');
+  const inp=el('input',null,null,d);inp.type='range';inp.min=o.min;inp.max=o.max;inp.step=o.step||1;inp.value=o.value;
+  const fmt=o.fmt||(v=>v);const show=()=>{out.innerHTML=fmt(+inp.value);};show();
+  inp.addEventListener('input',()=>{show();if(o.on)o.on(+inp.value);});
+  return{el:d,inp,get:()=>+inp.value,set(v,quiet){inp.value=v;show();if(!quiet&&o.on)o.on(+inp.value);},show(b){d.style.display=b?'':'none';}};}
+function button(parent,text,fn,cls){const b=el('button',cls||'',text,parent);b.type='button';b.addEventListener('click',fn);return b;}
+function checkbox(parent,text,val,fn){const l=el('label','chk',null,parent);const i=el('input',null,null,l);i.type='checkbox';i.checked=!!val;el('span',null,text,l);i.addEventListener('change',()=>fn(i.checked));return{el:l,inp:i,get:()=>i.checked,set(v){i.checked=v;}};}
+function select(parent,label,opts,val,fn){const d=el('div','ctl',null,parent);el('label',null,'<span>'+label+'</span>',d);const s=el('select',null,null,d);opts.forEach(o=>{const e=el('option',null,o[1],s);e.value=o[0];});s.value=val;s.addEventListener('change',()=>fn(s.value));return{el:d,sel:s,get:()=>s.value,set(v){s.value=v;}};}
+
+/* ---------- maths ---------- */
+function fft1(re,im,inv){const n=re.length;
+  for(let i=1,j=0;i<n;i++){let bit=n>>1;for(;j&bit;bit>>=1)j^=bit;j^=bit;if(i<j){let t=re[i];re[i]=re[j];re[j]=t;t=im[i];im[i]=im[j];im[j]=t;}}
+  for(let len=2;len<=n;len<<=1){const ang=TAU/len*(inv?1:-1),wr=Math.cos(ang),wi=Math.sin(ang),hl=len>>1;
+    for(let i=0;i<n;i+=len){let cr=1,ci=0;for(let k=0;k<hl;k++){const a=i+k,b=a+hl;const xr=re[b]*cr-im[b]*ci,xi=re[b]*ci+im[b]*cr;re[b]=re[a]-xr;im[b]=im[a]-xi;re[a]+=xr;im[a]+=xi;const t=cr*wr-ci*wi;ci=cr*wi+ci*wr;cr=t;}}}}
+const _fr={};
+function fft2(re,im,N,inv){
+  for(let y=0;y<N;y++)fft1(re.subarray(y*N,y*N+N),im.subarray(y*N,y*N+N),inv);
+  const tr=_fr['r'+N]||(_fr['r'+N]=new Float64Array(N)),ti=_fr['i'+N]||(_fr['i'+N]=new Float64Array(N));
+  for(let x=0;x<N;x++){for(let y=0;y<N;y++){tr[y]=re[y*N+x];ti[y]=im[y*N+x];}fft1(tr,ti,inv);for(let y=0;y<N;y++){re[y*N+x]=tr[y];im[y*N+x]=ti[y];}}
+  if(inv){const s=1/(N*N);for(let i=0;i<N*N;i++){re[i]*=s;im[i]*=s;}}}
+function corr(a,b){const n=a.length;let ma=0,mb=0;for(let i=0;i<n;i++){ma+=a[i];mb+=b[i];}ma/=n;mb/=n;let sab=0,saa=0,sbb=0;for(let i=0;i<n;i++){const x=a[i]-ma,y=b[i]-mb;sab+=x*y;saa+=x*x;sbb+=y*y;}return sab/Math.sqrt(saa*sbb+1e-300);}
+function gaussField(atoms,N,sig){const r=new Float64Array(N*N),R=Math.ceil(sig*5);
+  for(const a of atoms){const cx=a.x*N,cy=a.y*N,ix=Math.round(cx),iy=Math.round(cy);
+    for(let dy=-R;dy<=R;dy++)for(let dx=-R;dx<=R;dx++){const X=ix+dx,Y=iy+dy,ex=X-cx,ey=Y-cy;r[(((Y%N)+N)%N)*N+(((X%N)+N)%N)]+=a.Z*Math.exp(-(ex*ex+ey*ey)/(2*sig*sig));}}return r;}
+function hermPhases(N,rng){const p=new Float64Array(N*N);
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++){const i=y*N+x,j=((N-y)%N)*N+((N-x)%N);if(i<j){const v=rng()*TAU;p[i]=v;p[j]=-v;}else if(i===j)p[i]=rng()<.5?0:Math.PI;}return p;}
+function viridis(t){t=clamp(t,0,1);const S=[[68,1,84],[59,82,139],[33,145,140],[94,201,98],[253,231,37]];const p=t*4,i=Math.min(3,Math.floor(p)),f=p-i,a=S[i],b=S[i+1];return[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f,a[2]+(b[2]-a[2])*f];}
+function hsl(h,s,l){h/=360;const f=n=>{const k=(n+h*12)%12,a=s*Math.min(l,1-l);return l-a*Math.max(-1,Math.min(k-3,9-k,1));};return[f(0)*255,f(8)*255,f(4)*255];}
+function fieldCanvas(N,fn){const c=document.createElement('canvas');c.width=c.height=N;const x=c.getContext('2d'),id=x.createImageData(N,N);
+  for(let i=0;i<N*N;i++){const q=fn(i);id.data[4*i]=q[0];id.data[4*i+1]=q[1];id.data[4*i+2]=q[2];id.data[4*i+3]=255;}x.putImageData(id,0,0);return c;}
+function drawSquare(ctx,img,w,h,pad){const s=Math.min(w,h)-2*(pad||0),ox=(w-s)/2,oy=(h-s)/2;ctx.imageSmoothingEnabled=true;ctx.drawImage(img,ox,oy,s,s);return{ox,oy,s};}
+
+/* ---------- progress & quiz ---------- */
+let PROG=store.get('phaseProg',{});
+function qTotal(){return LESSONS.reduce((n,L)=>n+(L.quiz?L.quiz.length:0),0);}
+function lessonStat(L){const q=L.quiz||[];let done=0,first=0;q.forEach((_,i)=>{const v=PROG[L.id+'.'+i];if(v){done++;if(v===1)first++;}});return{n:q.length,done,first};}
+function mark(id,v){if(!PROG[id]||v<PROG[id])PROG[id]=v;store.set('phaseProg',PROG);updateSide();}
+function shuffled(arr,seed){const r=mulberry(seed),a=arr.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
+function renderQuiz(art,L){
+  const Q=L.quiz||[];if(!Q.length)return;
+  const box=el('section','quiz',null,art);el('h3',null,'Check your understanding',box);
+  el('p','sub','Answer as you go. A wrong answer costs nothing: read the feedback and try again. Your progress is saved in this browser.',box);
+  Q.forEach((q,i)=>{
+    const id=L.id+'.'+i,d=el('div','q',null,box),fb=document.createElement('div');fb.className='fb';let tries=0,done=false;
+    if(q.task){
+      el('div','qt','<span class="tag">Task</span>'+q.task,d);const row=el('div','row',null,d);d.appendChild(fb);
+      const finish=()=>{done=true;fb.className='fb ok';fb.innerHTML='<b>Done.</b> '+q.why;};
+      button(row,'Check my setting',()=>{if(done)return;tries++;const r=q.check();
+        if(r.ok){finish();mark(id,tries===1?1:2);}else{fb.className='fb bad';fb.innerHTML='<b>Not yet.</b> '+r.msg;}});
+      if(PROG[id])finish();
+    }else{
+      el('div','qt',(i+1)+'. '+q.t,d);const opts=el('div','opts',null,d);d.appendChild(fb);
+      const list=shuffled([{h:q.a,ok:true}].concat(q.w.map(h=>({h,ok:false}))),hashStr(id));
+      list.forEach(o=>{const b=el('button','opt',o.h,opts);
+        const good=()=>{done=true;b.classList.add('ok');fb.className='fb ok';fb.innerHTML='<b>Correct.</b> '+q.why;};
+        b.addEventListener('click',()=>{if(done)return;tries++;
+          if(o.ok){good();mark(id,tries===1?1:2);}
+          else{b.classList.add('bad');b.disabled=true;fb.className='fb bad';fb.innerHTML='<b>Not quite.</b> '+(q.hint||'Think about it again, and use the lab above to test your idea.');}});
+        if(PROG[id]&&o.ok)good();});
+    }
+  });
+}
+
+/* ---------- navigation ---------- */
+let cur=-1;
+function updateSide(){
+  const nav=$('#side');
+  if(!nav.children.length){LESSONS.forEach((L,i)=>{const b=el('button','nv','<span class="num">'+(i+1)+'</span><span><b>'+L.title+'</b><small>'+L.blurb+'</small></span>',nav);b.type='button';b.addEventListener('click',()=>openLesson(i));});}
+  [...nav.children].forEach((b,i)=>{const s=lessonStat(LESSONS[i]);b.classList.toggle('on',i===cur);b.classList.toggle('done',s.n>0&&s.done===s.n);});
+  let first=0,done=0;LESSONS.forEach(L=>{const s=lessonStat(L);first+=s.first;done+=s.done;});
+  $('#score').textContent='Quiz: '+done+' of '+qTotal()+' answered · '+first+' right first time';
+}
+function openLesson(i,keepScroll){
+  if(i<0||i>=LESSONS.length)return;cur=i;clearCanvases();
+  const L=LESSONS[i],main=$('#main');main.innerHTML='';
+  el('div','kicker','Lesson '+(i+1)+' of '+LESSONS.length,main);el('h2',null,L.title,main);
+  const art=el('article',null,null,main);L.build(art);renderQuiz(art,L);
+  const pg=el('div','pager',null,main);
+  const prev=button(pg,'← Previous lesson',()=>openLesson(i-1));prev.disabled=i===0;
+  const next=button(pg,i===LESSONS.length-1?'Back to the first lesson':'Next lesson →',()=>openLesson(i===LESSONS.length-1?0:i+1));
+  try{history.replaceState(null,'','#L'+(i+1));}catch(e){}
+  updateSide();if(!keepScroll)window.scrollTo(0,0);
+}
+
+/* ---------- Guide ---------- */
+const GUIDE=`<h2 style="margin:0 0 4px">Guide</h2>
+<p>This app takes you from <i>why</i> the phase problem exists to <i>how</i> it is solved in practice. Work through the nine lessons in order. Each one has the same three parts: an explanation, a lab where you change things and watch what happens, and a short set of questions. Wrong answers are free: read the feedback and try again. Nothing leaves your computer; progress is stored in this browser only.</p>
+<h3>Notation</h3>
+<dl>
+<dt><i>F</i>(<i>hkl</i>) = |<i>F</i>| e<sup><i>i</i>φ</sup></dt><dd>The structure factor of a reflection: amplitude |<i>F</i>| and phase φ.</dd>
+<dt><i>I</i> ∝ |<i>F</i>|²</dt><dd>The intensity, which is what a detector measures.</dd>
+<dt>ρ(<b>r</b>)</dt><dd>The electron density: the map of the crystal that we want.</dd>
+<dt><i>E</i></dt><dd>A normalised structure factor, scaled so that the average |<i>E</i>|² is 1. Direct methods work with these.</dd>
+<dt><i>P</i>(<b>u</b>)</dt><dd>The Patterson function: a map of interatomic vectors computed from |<i>F</i>|² alone.</dd>
+<dt>Phase angles</dt><dd>Phases are given in degrees, 0–360°. For a centrosymmetric structure they can only be 0° or 180°, i.e. a sign, + or −.</dd>
+</dl>
+<h3>About the toy models</h3>
+<p>Most labs use a one-dimensional crystal or a small two-dimensional "crystal". This keeps every number visible. The ideas carry over unchanged to three dimensions; only the amount of arithmetic grows.</p>
+<h3>Reset</h3>
+<p>This clears your saved quiz progress.</p>
+<p><button type="button" id="gReset">Reset my progress</button> <button type="button" id="gClose">Close</button></p>`;
+function openGuide(){const s=$('#sheet');s.innerHTML=GUIDE;$('#modal').hidden=false;
+  $('#gClose').onclick=()=>$('#modal').hidden=true;
+  $('#gReset').onclick=()=>{if(confirm('Clear all saved quiz progress?')){PROG={};store.set('phaseProg',PROG);$('#modal').hidden=true;openLesson(cur,true);}};}
+
+function setTheme(t){document.documentElement.dataset.theme=t;store.set('phaseTheme',t);_pal=null;$('#bTheme').textContent=t==='dark'?'Light theme':'Dark theme';redrawAll();}
+function start(){
+  setTheme(store.get('phaseTheme','light'));
+  $('#bTheme').onclick=()=>setTheme(document.documentElement.dataset.theme==='dark'?'light':'dark');
+  $('#bGuide').onclick=openGuide;$('#modal').addEventListener('click',e=>{if(e.target.id==='modal')$('#modal').hidden=true;});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape')$('#modal').hidden=true;});
+  const m=/^#L(\d+)/.exec(location.hash);openLesson(m?clamp(+m[1]-1,0,LESSONS.length-1):0);
+  window.addEventListener('hashchange',()=>{const m=/^#L(\d+)/.exec(location.hash);if(m&&+m[1]-1!==cur)openLesson(+m[1]-1);});
+}
+
+/* ===== Lesson 1: the problem ===== */
+(function(){
+const S={a1:6,p1:40,a2:4,p2:200,pin:null};
+const rho=(x,s)=>{s=s||S;return s.a1*Math.cos(TAU*x-s.p1*DEG)+s.a2*Math.cos(2*TAU*x-s.p2*DEG);};
+function peakX(s){let b=-1e9,bx=0;for(let i=0;i<1000;i++){const v=rho(i/1000,s);if(v>b){b=v;bx=i/1000;}}return bx;}
+LESSONS.push({id:'L1',title:'The problem',blurb:'Intensities are measured; phases are not',
+build(art){
+ el('div','prose',`<h3>Diffraction gives us waves, but we only see half of each</h3>
+<p>When X-rays pass through a crystal, the regular array of atoms scatters them into a set of discrete beams called <b>reflections</b>, labelled by Miller indices <i>hkl</i>. Each reflection is a wave, and a wave needs two numbers to describe it:</p>
+<ul><li>an <b>amplitude</b>, |<i>F</i>|: how strong the beam is;</li>
+<li>a <b>phase</b>, φ: where the crests of that wave sit, relative to the crystal's origin and therefore relative to every other reflection.</li></ul>
+<p>Together they make the <b>structure factor</b>, a complex number <i>F</i>(<i>hkl</i>) = |<i>F</i>| e<sup><i>i</i>φ</sup>.</p>
+<p>The picture we want, the electron density ρ, is built by adding all of these waves together (a <b>Fourier synthesis</b>). In one dimension:</p>
+<div class="eq">ρ(<i>x</i>) = (1/<i>V</i>) Σ<sub><i>h</i></sub> |<i>F</i>(<i>h</i>)| cos( 2π<i>hx</i> − φ(<i>h</i>) )</div>
+<p>To do this sum you need <i>both</i> |<i>F</i>| and φ for every reflection.</p>
+<div class="callout warn"><b class="t">The catch</b>A detector counts photons. The count rate is proportional to the <b>intensity</b>, <i>I</i> ∝ |<i>F</i>|². X-rays oscillate about 10<sup>18</sup> times per second, far too fast for any detector to follow, so only the time-averaged intensity survives. The amplitude can be recovered (|<i>F</i>| = √<i>I</i>), but <b>the phase is simply not recorded</b>. This missing half of the information is the <b>phase problem</b>.</div>
+<div class="callout"><b class="t">An analogy</b>Imagine a choir singing a chord. A microphone that only reports total loudness per singer can tell you who is loud and who is quiet, but not <i>when</i> each singer started. Without the timing you cannot reconstruct what the chord sounds like when they all sing together.</div>
+<p>Use the lab below to see this for yourself.</p>`,art);
+ const lab=el('section','lab','<h3>Two reflections, one detector</h3><p class="lead">A tiny crystal produces just two reflections, <i>h</i> = 1 and <i>h</i> = 2. Change the phases and watch what the detector sees, and what the electron density does.</p>',art);
+ const grid=el('div','labgrid',null,lab),side=el('div','side',null,grid),plots=el('div','plots',null,grid);
+ let cv1,cv2;const upd=()=>{cv1.redraw();cv2.redraw();rd.innerHTML=read();};
+ const sA1=slider(side,{label:'Amplitude |<i>F</i>(1)|',min:0,max:10,step:.1,value:S.a1,fmt:v=>v.toFixed(1),on:v=>{S.a1=v;upd();}});
+ const sP1=slider(side,{label:'Phase φ(1)',min:0,max:360,step:1,value:S.p1,fmt:v=>v+'°',on:v=>{S.p1=v;upd();}});
+ const sA2=slider(side,{label:'Amplitude |<i>F</i>(2)|',min:0,max:10,step:.1,value:S.a2,fmt:v=>v.toFixed(1),on:v=>{S.a2=v;upd();}});
+ const sP2=slider(side,{label:'Phase φ(2)',min:0,max:360,step:1,value:S.p2,fmt:v=>v+'°',on:v=>{S.p2=v;upd();}});
+ const row=el('div','row',null,side);
+ button(row,'Random phases',()=>{sP1.set(Math.floor(Math.random()*360),true);sP2.set(Math.floor(Math.random()*360),true);S.p1=sP1.get();S.p2=sP2.get();upd();});
+ button(row,'Pin this map',()=>{S.pin={a1:S.a1,p1:S.p1,a2:S.a2,p2:S.p2};upd();});
+ button(row,'Clear pin',()=>{S.pin=null;upd();});
+ button(row,'Reset',()=>{sA1.set(6,true);sP1.set(40,true);sA2.set(4,true);sP2.set(200,true);S.a1=6;S.p1=40;S.a2=4;S.p2=200;S.pin=null;upd();});
+ const rd=el('div','read',null,side);
+ function read(){return'Detector reads: <b>I(1) = '+(S.a1*S.a1).toFixed(1)+'</b>, <b>I(2) = '+(S.a2*S.a2).toFixed(1)+'</b><br>Density peaks at <b>x = '+peakX().toFixed(2)+'</b>';}
+ cv1=makeCanvas(plots,270,(c,w,h,P)=>{
+  const L=44,R=14,T=26,B=36,pw=w-L-R,ph=h-T-B,Y=16,X=x=>L+x*pw,Yp=v=>T+ph/2-v/Y*ph/2;
+  c.strokeStyle=P.grid;c.lineWidth=1;c.beginPath();for(let i=0;i<=4;i++){c.moveTo(X(i/4),T);c.lineTo(X(i/4),T+ph);}c.moveTo(L,Yp(0));c.lineTo(L+pw,Yp(0));c.stroke();
+  for(let i=0;i<=4;i++)txt(c,(i/4).toFixed(2),X(i/4),h-18,P.mut,'center');
+  txt(c,'position x (fraction of the unit cell)',L+pw/2,h-3,P.mut,'center');
+  txt(c,'electron density ρ(x), relative units',L,16,P.fg,'left','bold 13px system-ui,sans-serif');
+  const plot=(f,col,lw,dash)=>{c.beginPath();for(let i=0;i<=300;i++){const x=i/300,y=f(x);i?c.lineTo(X(x),Yp(y)):c.moveTo(X(x),Yp(y));}c.strokeStyle=col;c.lineWidth=lw;c.setLineDash(dash||[]);c.stroke();c.setLineDash([]);};
+  plot(x=>S.a1*Math.cos(TAU*x-S.p1*DEG),P.c3,1.5,[5,4]);plot(x=>S.a2*Math.cos(2*TAU*x-S.p2*DEG),P.c4,1.5,[5,4]);
+  if(S.pin)plot(x=>rho(x,S.pin),P.mut,2,[2,4]);
+  plot(x=>rho(x),P.acc,3.2);
+  const px=peakX();c.strokeStyle=P.acc2;c.lineWidth=1.5;c.beginPath();c.moveTo(X(px),T);c.lineTo(X(px),T+ph);c.stroke();txt(c,'peak',X(px)+4,T+11,P.acc2);
+  const lg=[['wave h = 1',P.c3],['wave h = 2',P.c4],['sum = density',P.acc]];let lx=L+pw-300;lg.forEach(q=>{c.fillStyle=q[1];c.fillRect(lx,8,14,4);txt(c,q[0],lx+19,13,P.mut);lx+=100;});
+  if(S.pin)txt(c,'dotted grey = pinned map',L+pw,T+ph+0,P.mut,'right');
+ });
+ cv2=makeCanvas(plots,150,(c,w,h,P)=>{
+  txt(c,'What the detector records',12,20,P.fg,'left','bold 13px system-ui,sans-serif');
+  const bw=w*0.34,x0=70,vals=[S.a1*S.a1,S.a2*S.a2];
+  vals.forEach((v,i)=>{const y=40+i*40;txt(c,'I('+(i+1)+')',12,y+14,P.mut);c.fillStyle=P.bg2;c.fillRect(x0,y,bw,20);c.fillStyle=P.acc;c.fillRect(x0,y,bw*v/100,20);c.strokeStyle=P.line;c.strokeRect(x0,y,bw,20);txt(c,v.toFixed(1),x0+bw+8,y+15,P.fg);});
+  const px=w*0.62;txt(c,'Phases recorded',px,52,P.fg,'left','bold 13px system-ui,sans-serif');
+  txt(c,'φ(1) = ?',px,80,P.mut,'left','italic 15px system-ui');txt(c,'φ(2) = ?',px,108,P.mut,'left','italic 15px system-ui');
+  txt(c,'not measurable',px+86,80,P.acc2);txt(c,'not measurable',px+86,108,P.acc2);
+ });
+ rd.innerHTML=read();
+},
+quiz:[
+ {t:'What does an X-ray detector actually record for each reflection?',a:'The intensity, proportional to |<i>F</i>|²',w:['The full structure factor <i>F</i>, amplitude and phase','The electron density at the position of the reflection','The phase φ only'],why:'Photons are counted, and the count rate gives |<i>F</i>|². The wave oscillates far too fast to follow, so the phase never reaches the detector.'},
+ {t:'In the lab you changed φ(1) and φ(2): the intensities stayed put, but the density changed shape. What does this show?',a:'The intensities alone do not tell you what the density looks like: the phases are needed too.',w:['The phases are unimportant, because the detector readings did not change.','Changing a phase changes the amplitude of the reflection.','The two reflections must be measured twice.'],why:'The same two numbers on the detector are compatible with very different densities. The picture of the crystal lives largely in the phases.',hint:'Compare the two bars on the detector with the density curve. Which one moved?'},
+ {t:'Why can we not simply measure the phase of a diffracted X-ray beam?',a:'X-rays oscillate about 10<sup>18</sup> times a second, so detectors only see a time-average, and there is no reference wave of known phase to compare with.',w:['X-rays have no phase.','The crystal absorbs the phase information.','Phases only exist for centrosymmetric crystals.'],why:'A detector responds to energy arriving, not to the instantaneous field. The phase is a <i>relative</i> quantity and nothing in an ordinary diffraction experiment provides the reference.'},
+ {task:'Using <b>only the two phase sliders</b> (leave the amplitudes at 6.0 and 4.0), make the strongest peak of the density sit at <b>x = 0.25</b>. Hint: for a wave cos(2π<i>hx</i> − φ) the crest is at <i>x</i> = φ/(360° · <i>h</i>).',
+  check(){if(Math.abs(S.a1-6)>.05||Math.abs(S.a2-4)>.05)return{ok:false,msg:'Put the amplitudes back to 6.0 and 4.0 (the Reset button does it), then adjust phases only.'};const x=peakX();return Math.abs(x-.25)<.02?{ok:true}:{ok:false,msg:'The peak is at x = '+x.toFixed(2)+'. Both waves should have a crest at 0.25: try φ(1) = 90° and φ(2) = 180°.'};},
+  why:'With φ(1) = 90° and φ(2) = 180° both crests fall at x = 0.25, so the waves reinforce there. The detector readings never changed: you moved the structure without altering a single measured intensity.'}
+]});
+})();
+
+/* ===== Lesson 2: structure factors as phasors ===== */
+(function(){
+const S={n:3,at:[{Z:8,x:.12},{Z:6,x:.37},{Z:7,x:.70},{Z:16,x:.55}],h:1,centro:false,shift:0};
+function list(){const o=[];for(let i=0;i<S.n;i++){o.push({Z:S.at[i].Z,x:S.at[i].x+S.shift,m:0});if(S.centro)o.push({Z:S.at[i].Z,x:-S.at[i].x+S.shift,m:1});}return o;}
+function Fh(h){let re=0,im=0;for(const a of list()){re+=a.Z*Math.cos(TAU*h*a.x);im+=a.Z*Math.sin(TAU*h*a.x);}return{re,im,amp:Math.hypot(re,im),ph:wrapDeg(Math.atan2(im,re)/DEG)};}
+const totalZ=()=>list().reduce((s,a)=>s+a.Z,0);
+LESSONS.push({id:'L2',title:'Structure factors',blurb:'How atoms make waves, and why the origin is arbitrary',
+build(art){
+ el('div','prose',`<h3>Each atom contributes a little arrow</h3>
+<p>Before trying to <i>find</i> phases it helps to see where they come from. Take a one-dimensional crystal with atoms at positions <i>x</i><sub><i>j</i></sub> (as fractions of the cell). Reflection <i>h</i> is the wave you get when every atom scatters and the contributions are added:</p>
+<div class="eq"><i>F</i>(<i>h</i>) = Σ<sub><i>j</i></sub> <i>f</i><sub><i>j</i></sub> e<sup>2π<i>i h x<sub>j</sub></i></sup></div>
+<p>Each term is an arrow (a <b>phasor</b>) in the complex plane: its length is the scattering power <i>f</i><sub><i>j</i></sub> of the atom (roughly its atomic number <i>Z</i>), and its direction is the angle 2π<i>hx</i><sub><i>j</i></sub>. Adding the atoms means placing the arrows tip to tail. The arrow from the start to the finish is <i>F</i>: its <b>length</b> is the amplitude |<i>F</i>| that we measure, and its <b>direction</b> is the phase φ that we do not.</p>
+<p>Three facts follow, and you will test each in the lab.</p>
+<ul>
+<li><b>The forward problem is easy.</b> Given the atoms, computing every <i>F</i> is simple arithmetic. The phase problem is the <i>inverse</i> direction: we have the lengths of the final arrows and need the structure.</li>
+<li><b>The origin is arbitrary.</b> Shifting every atom by <i>s</i> rotates the arrow for reflection <i>h</i> by 2π<i>hs</i>. The phases change, the intensities do not. So absolute phases mean nothing on their own; only certain <i>combinations</i> of phases (structure invariants) are fixed by the data. Lesson 6 relies on this.</li>
+<li><b>A centre of symmetry makes phases a sign.</b> If every atom at <i>x</i> has a twin at −<i>x</i>, the arrows pair into mirror images and the sum lies on the real axis, so φ is only 0° or 180°.</li></ul>`,art);
+ const lab=el('section','lab','<h3>Build a structure, add the arrows</h3><p class="lead">Move the atoms and the reflection index. The yellow-orange arrow is <i>F</i>(<i>h</i>); the table underneath lists amplitudes and phases for <i>h</i> = 0 to 8.</p>',art);
+ const grid=el('div','labgrid',null,lab),side=el('div','side',null,grid),plots=el('div','plots',null,grid);
+ const rows=[];let cvC,cvA,cvT;
+ const upd=()=>{rows.forEach((r,i)=>r.show(i<S.n));cvC.redraw();cvA.redraw();cvT.redraw();rd.innerHTML=read();};
+ slider(side,{label:'Number of atoms',min:1,max:4,step:1,value:S.n,on:v=>{S.n=v;upd();}});
+ for(let i=0;i<4;i++){const d=el('div',null,null,side);d.style.cssText='border-left:3px solid var(--line);padding-left:8px;margin:6px 0';
+  const z=slider(d,{label:'Atom '+(i+1)+': atomic number <i>Z</i>',min:1,max:30,step:1,value:S.at[i].Z,on:v=>{S.at[i].Z=v;upd();}});
+  const x=slider(d,{label:'position <i>x</i>',min:0,max:1,step:.005,value:S.at[i].x,fmt:v=>v.toFixed(3),on:v=>{S.at[i].x=v;upd();}});
+  rows.push({show(b){d.style.display=b?'':'none';},z,x});}
+ slider(side,{label:'Reflection index <i>h</i>',min:0,max:8,step:1,value:S.h,on:v=>{S.h=v;upd();}});
+ checkbox(side,'Add a centre of symmetry (twin at −<i>x</i>)',S.centro,v=>{S.centro=v;upd();});
+ const sh=slider(side,{label:'Shift the origin by',min:-0.5,max:0.5,step:.01,value:0,fmt:v=>v.toFixed(2)+' cell',on:v=>{S.shift=v;upd();}});
+ button(el('div','row',null,side),'Reset the origin',()=>{sh.set(0);});
+ const rd=el('div','read',null,side);
+ function read(){const f=Fh(S.h);return'<i>F</i>('+S.h+'): |<i>F</i>| = <b>'+f.amp.toFixed(2)+'</b>, φ = <b>'+f.ph.toFixed(0)+'°</b>';}
+ cvA=makeCanvas(plots,90,(c,w,h,P)=>{
+  txt(c,'The unit cell, 0 → 1 (the origin is fixed at the left edge)',10,16,P.fg,'left','bold 13px system-ui,sans-serif');
+  const L=20,pw=w-40,y=58;c.strokeStyle=P.line;c.lineWidth=2;c.beginPath();c.moveTo(L,y);c.lineTo(L+pw,y);c.stroke();
+  for(let i=0;i<=4;i++){c.beginPath();c.moveTo(L+pw*i/4,y-5);c.lineTo(L+pw*i/4,y+5);c.stroke();txt(c,(i/4).toFixed(2),L+pw*i/4,y+22,P.mut,'center');}
+  const cols=[P.c3,P.c4,P.c5,P.acc];
+  list().forEach((a,k)=>{const idx=Math.floor(k/(S.centro?2:1));const xx=mod1(a.x);c.fillStyle=cols[idx%4];c.globalAlpha=a.m?0.45:1;c.beginPath();c.arc(L+pw*xx,y,4+Math.sqrt(a.Z)*1.5,0,TAU);c.fill();c.globalAlpha=1;});
+ });
+ cvC=makeCanvas(plots,330,(c,w,h,P)=>{
+  const cx=w/2,cy=h/2,T=totalZ(),s=0.43*Math.min(w,h)/Math.max(T,1);
+  c.strokeStyle=P.grid;c.lineWidth=1;c.beginPath();c.moveTo(8,cy);c.lineTo(w-8,cy);c.moveTo(cx,8);c.lineTo(cx,h-8);c.stroke();
+  c.setLineDash([4,4]);c.beginPath();c.arc(cx,cy,T*s,0,TAU);c.stroke();c.setLineDash([]);
+  txt(c,'real',w-12,cy-6,P.mut,'right');txt(c,'imaginary',cx+6,16,P.mut);txt(c,'dashed circle: every atom in step, |F| = Σ f',cx-T*s+4,h-8,P.mut,'left');
+  const cols=[P.c3,P.c4,P.c5,P.acc];let x=cx,y=cy;const arrow=(x0,y0,x1,y1,col,lw)=>{c.strokeStyle=col;c.fillStyle=col;c.lineWidth=lw;c.beginPath();c.moveTo(x0,y0);c.lineTo(x1,y1);c.stroke();const a=Math.atan2(y1-y0,x1-x0),hs=Math.min(11,Math.hypot(x1-x0,y1-y0)*.6);c.beginPath();c.moveTo(x1,y1);c.lineTo(x1-hs*Math.cos(a-.4),y1-hs*Math.sin(a-.4));c.lineTo(x1-hs*Math.cos(a+.4),y1-hs*Math.sin(a+.4));c.closePath();c.fill();};
+  list().forEach((a,k)=>{const idx=Math.floor(k/(S.centro?2:1));const dx=a.Z*Math.cos(TAU*S.h*a.x)*s,dy=-a.Z*Math.sin(TAU*S.h*a.x)*s;arrow(x,y,x+dx,y+dy,cols[idx%4],2.4);x+=dx;y+=dy;});
+  const f=Fh(S.h);arrow(cx,cy,cx+f.re*s,cy-f.im*s,P.acc2,4);
+  c.strokeStyle=P.acc2;c.lineWidth=1.5;c.beginPath();c.arc(cx,cy,26,0,-f.ph*DEG,true);c.stroke();
+  txt(c,'φ = '+f.ph.toFixed(0)+'°',cx+32,cy-8,P.acc2,'left','bold 13px system-ui');
+  txt(c,'|F| = '+f.amp.toFixed(1),cx+f.re*s/2+8,cy-f.im*s/2-8,P.acc2,'left','bold 13px system-ui');
+ });
+ cvT=makeCanvas(plots,170,(c,w,h,P)=>{
+  const L=70,R=10,pw=w-L-R,n=9,bw=pw/n;let max=1,data=[];for(let k=0;k<n;k++){data.push(Fh(k));max=Math.max(max,data[k].amp**2);}
+  txt(c,'Measured: intensity |F|² (arbitrary scale)',8,16,P.fg,'left','bold 13px system-ui');
+  txt(c,'Not measured: phase',8,134,P.fg,'left','bold 13px system-ui');
+  for(let k=0;k<n;k++){const x=L+k*bw,bh=70*data[k].amp**2/max;c.fillStyle=k===S.h?P.acc2:P.acc;c.fillRect(x+6,92-bh,bw-12,bh);
+   txt(c,'h='+k,x+bw/2,106,k===S.h?P.acc2:P.mut,'center');txt(c,Math.round(data[k].ph)+'°',x+bw/2,152,k===S.h?P.acc2:P.fg,'center','13px system-ui');}
+  c.strokeStyle=P.line;c.beginPath();c.moveTo(L,92);c.lineTo(L+pw,92);c.stroke();
+ });
+ rd.innerHTML=read();
+},
+quiz:[
+ {t:'In the Argand (arrow) diagram, what is the measurable quantity |<i>F</i>|?',a:'The length of the total arrow, the sum of all the atomic arrows.',w:['The direction of the total arrow.','The length of the longest single atomic arrow.','The number of atoms.'],why:'|<i>F</i>| is the length of the resultant. Its direction, the phase, is the part that is lost.'},
+ {t:'You shift every atom by the same amount (the origin shift slider). What happens to reflection <i>h</i>?',a:'Its phase changes by 2π<i>h</i> × (shift); its intensity is unchanged.',w:['Its intensity changes but not its phase.','Both its intensity and its phase change.','Nothing changes at all, for any <i>h</i>.'],why:'Every arrow is rotated by the same angle, so the resultant rotates but keeps its length. This is why only phase <i>differences</i> that cancel the origin (such as the triplet sums of lesson 6) are determined by the data.',hint:'Look at the table at the bottom of the lab while you drag the origin slider.'},
+ {t:'A structure has a centre of symmetry at the origin. What can the phase of any reflection be?',a:'Only 0° or 180°: the phase problem becomes a sign problem.',w:['Anything from 0° to 360°, as before.','Only 90° or 270°.','Phases do not exist for centrosymmetric structures.'],why:'Twin atoms at <i>x</i> and −<i>x</i> give mirror-image arrows, whose sum lies on the real axis. <i>F</i> is real: positive (0°) or negative (180°).'},
+ {task:'Switch the centre of symmetry <b>on</b> and put the origin shift at <b>0</b>. Then check that every phase in the table is 0° or 180°.',
+  check(){if(!S.centro)return{ok:false,msg:'Tick "Add a centre of symmetry".'};if(Math.abs(S.shift)>.004)return{ok:false,msg:'Reset the origin shift to 0.'};for(let h=0;h<=8;h++){const p=Fh(h).ph;if(!(p<1||p>359||Math.abs(p-180)<1))return{ok:false,msg:'h = '+h+' has φ = '+p.toFixed(0)+'°.'};}return{ok:true};},
+  why:'Every phase is 0° or 180°. Now try moving the origin: the phases stop being tidy, but the structure has not changed, only where you put the origin.'},
+ {task:'Set up <b>two atoms of the same atomic number</b>, no centre of symmetry, reflection <b><i>h</i> = 2</b>, origin shift 0. Position them so that <b>|<i>F</i>(2)| is zero</b>: the reflection vanishes.',
+  check(){const f=Fh(2);if(S.n!==2)return{ok:false,msg:'Use exactly two atoms.'};if(S.at[0].Z!==S.at[1].Z)return{ok:false,msg:'Give the two atoms the same <i>Z</i>.'};if(S.centro||Math.abs(S.shift)>.004)return{ok:false,msg:'Turn the centre of symmetry off and reset the origin shift.'};return f.amp<0.05*totalZ()?{ok:true}:{ok:false,msg:'|<i>F</i>(2)| is '+f.amp.toFixed(2)+'. The two arrows must point in opposite directions: their angles 2π·2·<i>x</i> must differ by 180°.'};},
+  why:'The atoms are a quarter of a cell apart. For <i>h</i> = 2 their arrows differ by 2·2π·¼ = π, so they cancel. This is how symmetry elements such as screw axes and glide planes create whole families of <b>systematic absences</b>.'}
+]});
+})();
+
+/* ===== Lesson 3: Fourier synthesis ===== */
+(function(){
+const A=10,SIG=0.3,H=24,NS=400;
+const STA=[[0.15,6],[0.30,8],[0.45,7],[0.68,6],[0.86,16]];
+const STB=[[0.08,8],[0.33,6],[0.52,6],[0.61,7],[0.88,8]];
+function sf(st){const o=[];for(let h=0;h<=H;h++){const t=Math.exp(-2*Math.PI*Math.PI*SIG*SIG*h*h/(A*A));let re=0,im=0;for(const q of st){re+=q[1]*Math.cos(TAU*h*q[0]);im+=q[1]*Math.sin(TAU*h*q[0]);}o.push({amp:Math.hypot(re,im)*t,ph:Math.atan2(im,re)});}return o;}
+const FA=sf(STA),FB=sf(STB);
+const S={hmax:8,ph:'true',amp:'true',rnd:[]};
+function newRnd(){S.rnd=[];for(let h=0;h<=H;h++)S.rnd.push(Math.random()*TAU);}newRnd();
+const phase=h=>S.ph==='true'?FA[h].ph:S.ph==='zero'?0:S.ph==='rand'?S.rnd[h]:FB[h].ph;
+function meanAmp(){let s=0;for(let h=1;h<=S.hmax;h++)s+=FA[h].amp;return s/S.hmax;}
+const ampl=h=>S.amp==='true'?FA[h].amp:meanAmp();
+function synth(){const o=new Float64Array(NS);for(let i=0;i<NS;i++){const x=i/NS;let v=FA[0].amp;for(let h=1;h<=S.hmax;h++)v+=2*ampl(h)*Math.cos(TAU*h*x-phase(h));o[i]=v;}return o;}
+function refm(){const o=new Float64Array(NS);for(let i=0;i<NS;i++){const x=i/NS;let v=FA[0].amp;for(let h=1;h<=H;h++)v+=2*FA[h].amp*Math.cos(TAU*h*x-FA[h].ph);o[i]=v;}return o;}
+const REF=refm();
+function peaks(a){let mn=1e9,mx=-1e9;for(const v of a){mn=Math.min(mn,v);mx=Math.max(mx,v);}const t=mn+0.25*(mx-mn),o=[];for(let i=0;i<NS;i++){const p=a[(i+NS-1)%NS],n=a[(i+1)%NS];if(a[i]>p&&a[i]>=n&&a[i]>t)o.push(i/NS);}return o;}
+window.__p3={S,synth,peaks,STA};
+LESSONS.push({id:'L3',title:'Fourier synthesis',blurb:'Adding the waves back together',
+build(art){
+ el('div','prose',`<h3>If we had the phases, the picture would appear</h3>
+<p>Suppose a friend hands you the amplitudes <i>and</i> phases of a set of reflections. Turning them into a map of the crystal is straightforward: draw each reflection as a cosine wave, put its crests where its phase says, and add the waves. Where many crests coincide the density piles up into an atom; elsewhere the waves cancel.</p>
+<div class="eq">ρ(<i>x</i>) = <i>F</i>(0) + 2 Σ<sub><i>h</i>=1</sub><sup><i>h</i><sub>max</sub></sup> |<i>F</i>(<i>h</i>)| cos( 2π<i>hx</i> − φ(<i>h</i>) )</div>
+<p>Two things control the quality of the map:</p>
+<ul><li><b>Resolution.</b> Reflection <i>h</i> has a wave with period <i>a</i>/<i>h</i>. High-<i>h</i> waves carry fine detail. Using reflections out to <i>h</i><sub>max</sub> gives a resolution of about <i>d</i><sub>min</sub> = <i>a</i>/<i>h</i><sub>max</sub>. Too few terms and neighbouring atoms blur into one hump, with ripples around the edges.</li>
+<li><b>Phases.</b> Right amplitudes with wrong phases give a wrong map, however many reflections you use. That is exactly the situation after an X-ray experiment, before the phase problem is solved.</li></ul>
+<p>Here the crystal has a cell of <i>a</i> = 10 Å with five atoms, as little as 1.5 Å apart. Try the combinations below.</p>`,art);
+ const lab=el('section','lab','<h3>Synthesise a map</h3><p class="lead">The grey area is the true density (all 24 reflections, true phases). The blue curve is what you synthesise from your choices.</p>',art);
+ const grid=el('div','labgrid',null,lab),side=el('div','side',null,grid),plots=el('div','plots',null,grid);
+ let cvW,cvM;const upd=()=>{cvW.redraw();cvM.redraw();rd.innerHTML=read();};
+ slider(side,{label:'Reflections used (<i>h</i><sub>max</sub>)',min:1,max:24,step:1,value:S.hmax,fmt:v=>v+' (<i>d</i><sub>min</sub> = '+(A/v).toFixed(2)+' Å)',on:v=>{S.hmax=v;upd();}});
+ select(side,'Phases taken from',[['true','The true phases'],['zero','All set to zero'],['rand','Random'],['B','A different structure']],S.ph,v=>{S.ph=v;upd();});
+ select(side,'Amplitudes taken from',[['true','The true amplitudes'],['flat','All equal (average)']],S.amp,v=>{S.amp=v;upd();});
+ button(el('div','row',null,side),'New random phases',()=>{newRnd();S.ph='rand';side.querySelectorAll('select')[0].value='rand';upd();});
+ const rd=el('div','read',null,side);
+ const read=()=>{const s=synth();return'Correlation with the true map: <b>'+corr(s,REF).toFixed(2)+'</b><br>Peaks found: <b>'+peaks(s).length+'</b> (true atoms: 5)';};
+ cvW=makeCanvas(plots,250,(c,w,h,P)=>{
+  const L=120,R=10,T=22,rh=(h-T-4)/6,pw=w-L-R;txt(c,'The individual waves (first six reflections)',8,15,P.fg,'left','bold 13px system-ui');
+  let mx=0;for(let k=1;k<=6;k++)mx=Math.max(mx,ampl(k));
+  for(let k=1;k<=6;k++){const y0=T+(k-.5)*rh,on=k<=S.hmax;c.strokeStyle=P.grid;c.lineWidth=1;c.beginPath();c.moveTo(L,y0);c.lineTo(L+pw,y0);c.stroke();
+   txt(c,'h = '+k,8,y0-2,on?P.fg:P.mut,'left','bold 12px system-ui');txt(c,'|F|='+ampl(k).toFixed(1)+'  φ='+Math.round(wrapDeg(phase(k)/DEG))+'°',8,y0+12,P.mut,'left','12px system-ui');
+   c.beginPath();for(let i=0;i<=200;i++){const x=i/200,v=ampl(k)/mx*Math.cos(TAU*k*x-phase(k));const px=L+x*pw,py=y0-v*rh*.42;i?c.lineTo(px,py):c.moveTo(px,py);}
+   c.strokeStyle=on?P.c3:P.line;c.lineWidth=on?2:1.2;c.setLineDash(on?[]:[3,4]);c.stroke();c.setLineDash([]);}
+ });
+ cvM=makeCanvas(plots,300,(c,w,h,P)=>{
+  const L=44,R=12,T=24,B=34,pw=w-L-R,ph=h-T-B,s=synth();let mn=1e9,mx=-1e9;for(let i=0;i<NS;i++){mn=Math.min(mn,s[i],REF[i]);mx=Math.max(mx,s[i],REF[i]);}
+  const pad=(mx-mn)*.08;mn-=pad;mx+=pad;const X=x=>L+x*pw,Y=v=>T+ph-(v-mn)/(mx-mn)*ph;
+  c.strokeStyle=P.grid;c.lineWidth=1;c.beginPath();for(let i=0;i<=4;i++){c.moveTo(X(i/4),T);c.lineTo(X(i/4),T+ph);}c.stroke();
+  for(let i=0;i<=4;i++)txt(c,(i/4).toFixed(2),X(i/4),h-16,P.mut,'center');txt(c,'position x',L+pw/2,h-2,P.mut,'center');
+  c.beginPath();c.moveTo(X(0),Y(Math.max(mn,0)));for(let i=0;i<NS;i++)c.lineTo(X(i/NS),Y(REF[i]));c.lineTo(X(1),Y(Math.max(mn,0)));c.closePath();c.fillStyle=P.bg2;c.fill();c.strokeStyle=P.mut;c.lineWidth=1;c.stroke();
+  c.beginPath();for(let i=0;i<=NS;i++){const v=s[i%NS];i?c.lineTo(X(i/NS),Y(v)):c.moveTo(X(0),Y(v));}c.strokeStyle=P.acc;c.lineWidth=3;c.stroke();
+  STA.forEach(q=>{const x=X(q[0]);c.fillStyle=P.acc2;c.beginPath();c.moveTo(x,T+ph+3);c.lineTo(x-5,T+ph+12);c.lineTo(x+5,T+ph+12);c.closePath();c.fill();});
+  txt(c,'synthesised map (blue) vs true density (grey)   ▲ = true atom positions',L,15,P.fg,'left','bold 13px system-ui');
+ });
+ rd.innerHTML=read();
+},
+quiz:[
+ {t:'Each term in a Fourier synthesis is a cosine wave. Which quantity decides <i>where</i> its crests lie in the cell?',a:'Its phase, φ.',w:['Its amplitude, |<i>F</i>|.','Its intensity only.','The wavelength of the X-rays.'],why:'Amplitude sets the height of the wave; the phase slides it left or right. Atoms appear where the crests of many waves line up, which is why the phases carry the positions.'},
+ {t:'You keep the true amplitudes but set every phase to zero. What kind of map do you get?',a:'One with a big peak at the origin, symmetrical about it, that does not show the atomic arrangement.',w:['The correct structure, just a bit blurred.','The correct structure, inverted.','A flat map: the waves cancel everywhere.'],why:'With all phases zero every wave has a crest at <i>x</i> = 0, so they all add there. (A map computed this way from <i>F</i>² is the Patterson function, the subject of lesson 5.)',hint:'Try it with the phase selector and look at the wave rows: where are all the crests?'},
+ {t:'You add more high-<i>h</i> reflections to a synthesis that uses the correct phases. What happens?',a:'The map becomes sharper: finer detail and better-resolved atoms.',w:['The atoms move to new positions.','The phases of the low-<i>h</i> terms change.','The map becomes noisier and less like the truth.'],why:'High-<i>h</i> waves have short periods, so they sharpen the peaks. Resolution is the range of <i>h</i> that you have measured.'},
+ {task:'Choose settings so that the map shows <b>exactly five peaks, each at a true atom position</b> (within 0.03 of the cell), using <b>no more than 12 reflections</b>. The phases and amplitudes must be the true ones.',
+  check(){if(S.ph!=='true'||S.amp!=='true')return{ok:false,msg:'Use the true phases and the true amplitudes.'};if(S.hmax>12)return{ok:false,msg:'You are allowed at most 12 reflections.'};
+   const p=peaks(synth());if(p.length!==5)return{ok:false,msg:'The map has '+p.length+' peak(s). Adjust the number of reflections: the atoms are only 1.5 Å apart.'};
+   const bad=STA.filter(q=>!p.some(x=>Math.min(Math.abs(x-q[0]),1-Math.abs(x-q[0]))<0.03));return bad.length?{ok:false,msg:'Five peaks, but not all in the right places.'}:{ok:true};},
+  why:'Atoms 1.5 Å apart need a resolution of roughly that order. With too few reflections neighbouring atoms merge into a single hump; once the resolution is fine enough they separate. Everything depended on the phases being right.'}
+]});
+})();
+
+/* ===== Lesson 4: phases or amplitudes? (2-D Fourier swap) ===== */
+(function(){
+const N=128;
+const IMGS={
+ mol:{n:'Molecule',draw(c){c.strokeStyle='#fff';c.fillStyle='#fff';c.lineWidth=3;const cx=52,cy=70,R=24,v=[];for(let i=0;i<6;i++){const a=Math.PI/6+i*Math.PI/3;v.push([cx+R*Math.cos(a),cy+R*Math.sin(a)]);}
+  c.beginPath();v.forEach((p,i)=>i?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1]));c.closePath();c.stroke();c.lineWidth=2;c.beginPath();c.arc(cx,cy,R*.6,0,TAU);c.stroke();c.lineWidth=3;
+  c.beginPath();c.moveTo(v[5][0],v[5][1]);c.lineTo(88,36);c.lineTo(110,50);c.stroke();c.beginPath();c.moveTo(v[2][0],v[2][1]);c.lineTo(24,106);c.stroke();
+  [[88,36,5],[110,50,8],[24,106,9],[v[0][0],v[0][1]+0,3]].forEach(q=>{c.beginPath();c.arc(q[0],q[1],q[2],0,TAU);c.fill();});}},
+ face:{n:'Face',draw(c){c.strokeStyle='#fff';c.fillStyle='#fff';c.lineWidth=4;c.beginPath();c.arc(66,62,42,0,TAU);c.stroke();c.beginPath();c.arc(52,50,7,0,TAU);c.fill();c.beginPath();c.arc(82,50,4.5,0,TAU);c.fill();
+  c.lineWidth=4;c.beginPath();c.arc(66,68,24,.25,Math.PI-.55);c.stroke();c.beginPath();c.moveTo(66,56);c.lineTo(62,70);c.lineTo(69,70);c.stroke();}},
+ letter:{n:'Letter R',draw(c){c.fillStyle='#fff';c.font='bold 110px Georgia,"Times New Roman",serif';c.textBaseline='alphabetic';c.fillText('R',26,106);}},
+ spiral:{n:'Spiral',draw(c){c.strokeStyle='#fff';c.lineWidth=4;c.beginPath();for(let t=0;t<=17;t+=.08){const r=3+t*2.9,x=70+r*Math.cos(t),y=60+r*Math.sin(t);t?c.lineTo(x,y):c.moveTo(x,y);}c.stroke();}}
+};
+function blur(a){const o=new Float64Array(N*N);for(let y=0;y<N;y++)for(let x=0;x<N;x++){let s=0;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)s+=a[((y+dy+N)%N)*N+((x+dx+N)%N)];o[y*N+x]=s/9;}return o;}
+function gen(k){const cv=document.createElement('canvas');cv.width=cv.height=N;const c=cv.getContext('2d');c.fillStyle='#000';c.fillRect(0,0,N,N);IMGS[k].draw(c);const d=c.getImageData(0,0,N,N).data;let a=new Float64Array(N*N);for(let i=0;i<N*N;i++)a[i]=d[4*i]/255;return blur(blur(a));}
+const CACHE={};
+function get(k){if(CACHE[k])return CACHE[k];const img=gen(k),re=Float64Array.from(img),im=new Float64Array(N*N);fft2(re,im,N,false);const amp=new Float64Array(N*N),ph=new Float64Array(N*N);let mx=0;for(let i=0;i<N*N;i++){amp[i]=Math.hypot(re[i],im[i]);ph[i]=Math.atan2(im[i],re[i]);mx=Math.max(mx,amp[i]);}return CACHE[k]={img,amp,ph,mx,cv:null};}
+const S={a:'mol',b:'face',amp:'A',ph:'B',rp:hermPhases(N,mulberry(5)),res:null};
+function compose(){const A=get(S.a),B=get(S.b),re=new Float64Array(N*N),im=new Float64Array(N*N);
+ for(let i=0;i<N*N;i++){const m=S.amp==='A'?A.amp[i]:S.amp==='B'?B.amp[i]:1;const p=S.ph==='A'?A.ph[i]:S.ph==='B'?B.ph[i]:S.ph==='zero'?0:S.rp[i];re[i]=m*Math.cos(p);im[i]=m*Math.sin(p);}
+ fft2(re,im,N,true);S.res=re;}
+function grayFn(a){const s=Float64Array.from(a).sort(),lo=s[Math.floor(s.length*.01)],hi=s[Math.floor(s.length*.995)];return i=>{const g=clamp((a[i]-lo)/(hi-lo+1e-12),0,1)*255;return[g,g,g];};}
+const shift=i=>{const x=i%N,y=(i-x)/N;return((y+N/2)%N)*N+((x+N/2)%N);};
+function ampImg(o){return fieldCanvas(N,i=>viridis(Math.log(1+o.amp[shift(i)])/Math.log(1+o.mx)));}
+function phImg(o){return fieldCanvas(N,i=>hsl((o.ph[shift(i)]+Math.PI)/TAU*360,.85,.5));}
+LESSONS.push({id:'L4',title:'Which matters more?',blurb:'Swapping amplitudes and phases between two images',
+build(art){
+ el('div','prose',`<h3>A famous experiment: swap the halves</h3>
+<p>Every image, including a two-dimensional electron-density map, can be written as a sum of waves. Its <b>Fourier transform</b> records, for each wave, an amplitude and a phase. A crystal diffraction pattern is exactly this transform of the electron density, so a picture is a good stand-in for a crystal.</p>
+<p>Take two different pictures, A and B. Keep the <i>amplitudes</i> of A but give them the <i>phases</i> of B, then transform back. Which picture appears?</p>
+<p>The answer, first shown in this form by Kevin Cowtan, surprises almost everyone: <b>the result looks like B</b>. The amplitudes (what the detector measures) say how much of each spatial frequency there is. The phases say where everything is, and that is what builds recognisable shapes.</p>
+<div class="callout warn"><b class="t">Two lessons in one</b><b>1.</b> Phases carry most of the structural information, which is why losing them hurts so much. <b>2.</b> The danger of <i>model bias</i>: if you borrow phases from an incomplete or wrong model, the map you compute tends to look like that model, whatever the measured amplitudes say. Crystallographers must always ask whether a feature in a map is real or just echoed from the phases they put in.</div>
+<p>In the lab, pick any two pictures and try the combinations. The two numbers show how closely the result resembles A and B (1 = identical, 0 = unrelated).</p>`,art);
+ const lab=el('section','lab','<h3>Mix amplitudes and phases</h3>',art);
+ const grid=el('div','labgrid',null,lab),side=el('div','side',null,grid),plots=el('div','plots',null,grid);
+ let cvA,cvB,cvR,th=[];
+ const opts=Object.keys(IMGS).map(k=>[k,IMGS[k].n]);
+ const sa=select(side,'Picture A',opts,S.a,v=>{S.a=v;full();}),sb=select(side,'Picture B',opts,S.b,v=>{S.b=v;full();});
+ const sm=select(side,'Amplitudes taken from',[['A','Picture A'],['B','Picture B'],['flat','All equal (flat)']],S.amp,v=>{S.amp=v;upd();});
+ const sp=select(side,'Phases taken from',[['A','Picture A'],['B','Picture B'],['rand','Random'],['zero','All zero']],S.ph,v=>{S.ph=v;upd();});
+ el('p','sub','Presets',side);const row=el('div','row',null,side);
+ const set=(am,ph)=>{S.amp=am;S.ph=ph;sm.set(am);sp.set(ph);upd();};
+ button(row,'Original A',()=>set('A','A'));button(row,'Amp. A + phases B',()=>set('A','B'));button(row,'Amp. B + phases A',()=>set('B','A'));
+ button(row,'Phases only',()=>set('flat','A'));button(row,'Amplitudes only',()=>{S.rp=hermPhases(N,mulberry(Math.floor(Math.random()*1e6)));set('A','rand');});
+ const rd=el('div','read',null,side);
+ const g3=el('div','three',null,plots);
+ const mk=(t,fn)=>{const d=el('div',null,null,g3);el('p','cap',t,d);return makeCanvas(d,200,fn);};
+ cvA=mk('<b>Picture A</b>',(c,w,h)=>{const o=get(S.a);if(!o.cv)o.cv=fieldCanvas(N,grayFn(o.img));drawSquare(c,o.cv,w,h);});
+ cvB=mk('<b>Picture B</b>',(c,w,h)=>{const o=get(S.b);if(!o.cv)o.cv=fieldCanvas(N,grayFn(o.img));drawSquare(c,o.cv,w,h);});
+ cvR=mk('<b>Result</b>',(c,w,h)=>{if(!S.res)compose();drawSquare(c,fieldCanvas(N,grayFn(S.res)),w,h);});
+ el('p','sub','What the diffraction experiment would see (left, amplitudes: log scale) and what it cannot see (right, phases shown as colour):',plots);
+ const g4=el('div','four',null,plots);
+ const mt=(t,fn)=>{const d=el('div',null,null,g4);el('p','cap',t,d);return makeCanvas(d,120,fn);};
+ th=[mt('A: amplitudes',(c,w,h)=>drawSquare(c,ampImg(get(S.a)),w,h)),mt('A: phases',(c,w,h)=>drawSquare(c,phImg(get(S.a)),w,h)),mt('B: amplitudes',(c,w,h)=>drawSquare(c,ampImg(get(S.b)),w,h)),mt('B: phases',(c,w,h)=>drawSquare(c,phImg(get(S.b)),w,h))];
+ function metrics(){const A=get(S.a),B=get(S.b);const ca=corr(S.res,A.img),cb=corr(S.res,B.img);window.__p4={ca,cb};
+  const bar=v=>'<span class="bar" style="display:inline-block;width:110px;vertical-align:middle"><i style="width:'+Math.round(clamp(v,0,1)*100)+'%"></i></span>';
+  rd.innerHTML='Resembles A: <b>'+ca.toFixed(2)+'</b> '+bar(ca)+'<br>Resembles B: <b>'+cb.toFixed(2)+'</b> '+bar(cb);}
+ function upd(){compose();cvR.redraw();metrics();}
+ function full(){compose();[cvA,cvB,cvR].concat(th).forEach(o=>o.redraw());metrics();}
+ compose();metrics();
+ window.__p4s=S;
+},
+quiz:[
+ {t:'You combine the <b>amplitudes of A</b> with the <b>phases of B</b>. The result most resembles:',a:'Picture B.',w:['Picture A.','A 50:50 blend of the two.','Random noise.'],why:'The phases fix where the features are, and the picture is carried mainly by that arrangement. The amplitudes only change the "texture": how much of each spatial frequency is present.'},
+ {t:'What does this experiment suggest about the information in a diffraction pattern?',a:'The intensities alone are a poor guide to the structure: most of the structural information is hidden in the phases.',w:['The phases can be ignored and the amplitudes are enough.','Amplitudes and phases are always equally important in every case.','Only the highest-angle reflections matter.'],why:'That is why the phase problem is a real obstacle: the measured half (amplitudes) is the less informative half.'},
+ {t:'You compute a map using the measured amplitudes but phases taken from a <i>partly wrong</i> model. The map will tend to:',a:'Show features of the model, including its errors (model bias).',w:['Show the true structure, because the amplitudes are correct.','Be blank where the model is wrong.','Show only the atoms that the model got right.'],why:'As the lab shows, phases dominate the appearance of a map. This is why crystallographers use difference maps and omit maps, and are cautious about features that "look right" in a model-phased map.',hint:'Compare what you get when the phases come from picture B but the amplitudes from picture A.'},
+ {task:'Find a setting where the result clearly looks like <b>B</b> (resemblance to B above 0.45), using <b>amplitudes of A</b> (or flat amplitudes), and <b>not</b> the phases of A.',
+  check(){const A=window.__p4;if(S.a===S.b)return{ok:false,msg:'Choose two different pictures A and B.'};if(S.ph!=='B')return{ok:false,msg:'The phases must come from picture B.'};if(S.amp==='B')return{ok:false,msg:'Take the amplitudes from A or leave them flat, not from B.'};return A.cb>0.45?{ok:true}:{ok:false,msg:'Resemblance to B is only '+A.cb.toFixed(2)+'. Try a different pair of pictures or use the A amplitudes.'};},
+  why:'Even with flat amplitudes, which discard all of the measured information, the phases of B give back the outlines of B. With the wrong phases and the right amplitudes you only get noise. This is the heart of the phase problem.'}
+]});
+})();
+
+/* ===== Lesson 5: the Patterson function ===== */
+(function(){
+const N=64,SIG=1.25;
+const PRE={
+ light:[{x:.12,y:.25,Z:6},{x:.31,y:.12,Z:6},{x:.40,y:.42,Z:6},{x:.64,y:.58,Z:6},{x:.82,y:.30,Z:6}],
+ heavy:[{x:.30,y:.62,Z:80},{x:.12,y:.20,Z:6},{x:.55,y:.18,Z:6},{x:.74,y:.48,Z:6},{x:.60,y:.85,Z:6}],
+ two:[{x:.20,y:.30,Z:20},{x:.35,y:.60,Z:20}]};
+const S={atoms:JSON.parse(JSON.stringify(PRE.light)),sel:0,show:true,clip:true,target:null,rho:null,pat:null};
+function calc(){S.rho=gaussField(S.atoms,N,SIG);const re=Float64Array.from(S.rho),im=new Float64Array(N*N);fft2(re,im,N,false);for(let i=0;i<N*N;i++){re[i]=re[i]*re[i]+im[i]*im[i];im[i]=0;}fft2(re,im,N,true);S.pat=re;}
+const wrap=v=>v-Math.round(v);
+LESSONS.push({id:'L5',title:'The Patterson function',blurb:'A map you can compute without any phases',
+build(art){
+ el('div','prose',`<h3>If you cannot have a density map, ask for a map of vectors</h3>
+<p>In 1934 Arthur Lindo Patterson noticed that there <i>is</i> a map that can be calculated from intensities alone. Instead of using |<i>F</i>| with unknown phases, use |<i>F</i>|² with every phase set to zero:</p>
+<div class="eq"><i>P</i>(<b>u</b>) = (1/<i>V</i>) Σ<sub><b>h</b></sub> |<i>F</i>(<b>h</b>)|² cos( 2π <b>h</b>·<b>u</b> )</div>
+<p>This function is the <b>autocorrelation</b> of the electron density: it is large at a vector <b>u</b> whenever the crystal contains two atoms separated by <b>u</b>. So the Patterson map is not a picture of atoms but a picture of <i>all the vectors between atoms</i>, drawn as if every atom were moved to the origin.</p>
+<ul><li>A peak at <b>u</b> = <b>r</b><sub><i>i</i></sub> − <b>r</b><sub><i>j</i></sub> has a height proportional to <i>Z</i><sub><i>i</i></sub><i>Z</i><sub><i>j</i></sub>.</li>
+<li>With <i>N</i> atoms there are <i>N</i>(<i>N</i> − 1) vector peaks, plus a large peak at the origin from each atom's vector to itself. For big structures the map is a crowded thicket.</li>
+<li>The map always has a centre of symmetry, because the vector from <i>i</i> to <i>j</i> and from <i>j</i> to <i>i</i> are both present.</li></ul>
+<div class="callout"><b class="t">The heavy-atom method</b>If one atom is much heavier than the rest (say mercury among carbons), the heavy–light vectors are far stronger than the light–light ones, and the map looks like the structure seen from the heavy atom. Find the heavy atom, compute phases as if it were the only atom, and those phases are a good first guess for the whole structure. Because the heavy atom's phases are only an approximation, the first map is biased towards what you already know (lesson 4). It is then improved cycle by cycle.</div>
+<p>In the lab, drag the atoms and compare the left map with the right.</p>`,art);
+ const lab=el('section','lab','<h3>Atoms on the left, vectors on the right</h3><p class="lead">Drag any atom in the density map. The Patterson map is recomputed from the intensities alone, via a Fourier transform of |<i>F</i>|².</p>',art);
+ const grid=el('div','labgrid',null,lab),side=el('div','side',null,grid),plots=el('div','plots',null,grid);
+ let cvD,cvP;
+ const redraw=()=>{calc();cvD.redraw();cvP.redraw();info();};
+ const row=el('div','row',null,side);
+ button(row,'Five light atoms',()=>load('light'));button(row,'One heavy atom',()=>load('heavy'));
+ const sZ=slider(side,{label:'Atomic number of the selected atom',min:1,max:80,step:1,value:6,on:v=>{S.atoms[S.sel].Z=v;redraw();}});
+ const row2=el('div','row',null,side);
+ button(row2,'Add an atom',()=>{if(S.atoms.length<8){S.atoms.push({x:Math.random(),y:Math.random(),Z:6});S.sel=S.atoms.length-1;sZ.set(6,true);redraw();}});
+ button(row2,'Remove the last atom',()=>{if(S.atoms.length>2){S.atoms.pop();S.sel=Math.min(S.sel,S.atoms.length-1);redraw();}});
+ checkbox(side,'Show the predicted vector positions',S.show,v=>{S.show=v;cvP.redraw();});
+ checkbox(side,'Clip the origin peak (so the others are visible)',S.clip,v=>{S.clip=v;cvP.redraw();});
+ el('hr','hr',null,side);
+ el('p','sub','<b>Task set-up.</b> This loads two atoms and marks a target vector on the Patterson map.',side);
+ button(el('div','row',null,side),'Set up the task',()=>{S.atoms=JSON.parse(JSON.stringify(PRE.two));S.sel=0;S.target={u:.25,v:.5};sZ.set(20,true);redraw();});
+ const rd=el('div','read',null,side);
+ function info(){const n=S.atoms.length;rd.innerHTML=n+' atoms give <b>'+n*(n-1)+'</b> vector peaks plus the origin peak.'+(S.target?'<br>Target vector: <b>(0.25, 0.50)</b> (ring on the right).':'');}
+ function load(k){S.atoms=JSON.parse(JSON.stringify(PRE[k]));S.sel=0;S.target=null;sZ.set(S.atoms[0].Z,true);redraw();}
+ const two=el('div','two',null,plots);
+ const d1=el('div',null,null,two),d2=el('div',null,null,two);
+ el('p','cap',"<b>Electron density</b> (drag the atoms)",d1);el('p','cap',"<b>Patterson map</b> (from |<i>F</i>|² only)",d2);
+ calc();
+ cvD=makeCanvas(d1,320,(c,w,h,P)=>{let mx=0;for(let i=0;i<N*N;i++)if(S.rho[i]>mx)mx=S.rho[i];const sq=drawSquare(c,fieldCanvas(N,i=>viridis(Math.pow(S.rho[i]/mx,.6))),w,h);
+  c.strokeStyle='#fff';c.lineWidth=1;c.strokeRect(sq.ox,sq.oy,sq.s,sq.s);
+  S.atoms.forEach((a,i)=>{const x=sq.ox+a.x*sq.s,y=sq.oy+a.y*sq.s;c.strokeStyle=i===S.sel?'#ff4d6d':'#fff';c.lineWidth=i===S.sel?3:1.5;c.beginPath();c.arc(x,y,13,0,TAU);c.stroke();txt(c,String(a.Z),x,y+4,'#fff','center','bold 11px system-ui');});
+  S.sq=sq;});
+ dragCanvas(cvD.c,(x,y)=>{const sq=S.sq;if(!sq)return false;let b=-1,bd=24;S.atoms.forEach((a,i)=>{const d=Math.hypot(sq.ox+a.x*sq.s-x,sq.oy+a.y*sq.s-y);if(d<bd){bd=d;b=i;}});if(b<0)return false;S.sel=b;sZ.set(S.atoms[b].Z,true);return true;},
+  (x,y)=>{const sq=S.sq,a=S.atoms[S.sel];a.x=mod1((x-sq.ox)/sq.s);a.y=mod1((y-sq.oy)/sq.s);redraw();});
+ cvP=makeCanvas(d2,320,(c,w,h,P)=>{
+  let mx=0;const R=4;for(let y=0;y<N;y++)for(let x=0;x<N;x++){const dx=Math.min(x,N-x),dy=Math.min(y,N-y);if(S.clip&&dx*dx+dy*dy<R*R)continue;mx=Math.max(mx,S.pat[y*N+x]);}if(!S.clip)mx=S.pat[0];
+  const sh=i=>{const x=i%N,y=(i-x)/N;return((y+N/2)%N)*N+((x+N/2)%N);};
+  const sq=drawSquare(c,fieldCanvas(N,i=>viridis(Math.sqrt(clamp(S.pat[sh(i)]/mx,0,1)))),w,h);
+  c.strokeStyle='#fff';c.lineWidth=1;c.strokeRect(sq.ox,sq.oy,sq.s,sq.s);
+  const px=u=>sq.ox+(u+.5)*sq.s,py=v=>sq.oy+(v+.5)*sq.s;
+  c.setLineDash([3,3]);c.strokeStyle='rgba(255,255,255,.6)';c.beginPath();c.moveTo(px(0),sq.oy);c.lineTo(px(0),sq.oy+sq.s);c.moveTo(sq.ox,py(0));c.lineTo(sq.ox+sq.s,py(0));c.stroke();c.setLineDash([]);
+  txt(c,'origin',px(0)+6,py(0)-6,'#fff');
+  if(S.show)S.atoms.forEach((a,i)=>S.atoms.forEach((b,j)=>{if(i===j)return;const u=wrap(a.x-b.x),v=wrap(a.y-b.y);c.strokeStyle=P.acc2;c.lineWidth=2;c.beginPath();c.arc(px(u),py(v),9,0,TAU);c.stroke();}));
+  if(S.target){[[S.target.u,S.target.v],[-S.target.u,-S.target.v]].forEach(q=>{const u=wrap(q[0]),v=wrap(q[1]);c.strokeStyle='#ff4d6d';c.lineWidth=2.5;c.setLineDash([4,3]);c.beginPath();c.arc(px(u),py(v),14,0,TAU);c.stroke();c.setLineDash([]);});}
+  txt(c,'u',sq.ox+sq.s-4,py(0)-5,'#fff','right');txt(c,'v',px(0)+5,sq.oy+12,'#fff');
+ });
+ info();
+ window.__p5=S;
+},
+quiz:[
+ {t:'What do you need in order to calculate a Patterson map?',a:'Only the measured intensities, |<i>F</i>|². No phases are needed.',w:['The full structure factors, amplitudes and phases.','A starting model of the structure.','The positions of the heavy atoms.'],why:'The Patterson coefficients are |<i>F</i>|², which the detector gives directly, with all phases set to zero. That is why the map can be computed at the very start.'},
+ {t:'A Patterson map has a peak at the vector (<i>u</i>, <i>v</i>) = (0.25, 0.50). What does that tell you?',a:'Somewhere in the structure two atoms are separated by that vector (and so, equally, by its negative).',w:['There is an atom at position (0.25, 0.50).','Two atoms are exactly 0.25 Å apart.','The structure has a four-fold axis.'],why:'The map shows interatomic <i>vectors</i>, not atom positions. The ring you set in the task is such a vector.',hint:'Move one atom in the lab and watch which peaks follow it.'},
+ {t:'A cell contains 20 atoms. About how many vector peaks (not counting the origin peak) appear in the Patterson map?',a:'380, from 20 × 19 vectors.',w:['20.','40.','400, from 20 × 20 vectors.'],why:'Each ordered pair of different atoms gives one vector: <i>N</i>(<i>N</i> − 1). Large structures are therefore unreadable by eye, which is why the Patterson method works best with one or a few heavy atoms.'},
+ {t:'Why does a single heavy atom among light atoms make the Patterson map easy to read?',a:'Heavy–light vectors have heights proportional to <i>Z</i><sub>heavy</sub><i>Z</i><sub>light</sub> and dominate, so the map looks like the structure seen from the heavy atom.',w:['Heavy atoms have no phase.','Light atoms cannot form vectors.','Heavy atoms remove the origin peak.'],why:'Try the "One heavy atom" preset: the strongest peaks reproduce the light-atom pattern around the origin (and its inversion). From them you locate the heavy atom, then use its phases to start Fourier synthesis.'},
+ {task:'Press <b>Set up the task</b>. Then drag the two atoms so that a Patterson peak sits on the <b>pink target ring</b>, vector (0.25, 0.50).',
+  check(){const A=S.atoms;if(A.length!==2||!S.target)return{ok:false,msg:'Press "Set up the task" first, and keep two atoms.'};const u=wrap(A[1].x-A[0].x),v=wrap(A[1].y-A[0].y);const d=(a,b)=>Math.hypot(wrap(u-a),wrap(v-b));const e=Math.min(d(.25,.5),d(-.25,-.5));return e<.04?{ok:true}:{ok:false,msg:'The two atoms are separated by ('+u.toFixed(2)+', '+v.toFixed(2)+'), which is '+e.toFixed(2)+' from the target.'};},
+  why:'Only the <i>difference</i> between the two atom positions matters, not where they sit in the cell. That is the same origin freedom you met in lesson 2.'}
+]});
+})();
+
+/* ===== Lesson 6: direct methods (1-D centrosymmetric sign determination) ===== */
+(function(){
+const H=18,NA=6;
+const S={seed:11,nStrong:12,thr:0.9,sign:{},info:{},originH:0,reveal:false,msg:''};
+let xs=[],E=[],strong={},order=[];
+function gen(){const r=mulberry(S.seed*7919+13);xs=[];let g=0;while(xs.length<3&&g++<1000){const x=0.06+0.44*r();if(xs.every(v=>Math.abs(v-x)>0.07))xs.push(x);}
+ E=[];for(let h=0;h<=H;h++){let f=0;for(const x of xs)f+=2*Math.cos(TAU*h*x);E.push(f/Math.sqrt(NA));}
+ setStrong();}
+function setStrong(){const idx=[];for(let h=1;h<=H;h++)idx.push(h);idx.sort((a,b)=>Math.abs(E[b])-Math.abs(E[a]));order=idx.slice(0,S.nStrong);strong={};order.forEach(h=>strong[h]=1);}
+function reset(){S.sign={};S.info={};S.originH=0;S.msg='';}
+function sumS(h){let s=0,n=0;const terms=[];for(let k=-H;k<=H;k++){if(!k)continue;const m=h-k;if(!m)continue;const a=Math.abs(k),b=Math.abs(m);if(a>H||b>H||!strong[a]||!strong[b]||a===h||b===h)continue;const sa=S.sign[a],sb=S.sign[b];if(!sa||!sb)continue;const t=sa*Math.abs(E[a])*sb*Math.abs(E[b]);s+=t;n++;terms.push({k,m,t});}return{s,n,terms};}
+function prob(h){const r=sumS(h);return{P:0.5+0.5*Math.tanh(Math.abs(E[h])*Math.abs(r.s)/Math.sqrt(NA)),sign:r.s>0?1:r.s<0?-1:0,n:r.n,terms:r.terms};}
+function fixOrigin(){const odd=order.filter(h=>h%2===1);if(!odd.length){S.msg='No strong odd reflection: increase the number of strong reflections.';return;}const h=odd[0];S.sign[h]=1;S.info[h]='origin';S.originH=h;S.msg='Origin fixed by giving reflection '+h+' a positive sign.';}
+function step(){if(!S.originH){S.msg='First fix the origin.';return false;}
+ let best=null;for(const h of order){if(S.sign[h])continue;const r=prob(h);if(r.sign&&r.n&&(!best||r.P>best.P))best={h,r};}
+ if(!best||best.P<S.thr){S.msg='No unassigned reflection reaches '+Math.round(S.thr*100)+'% confidence. Make a trial assumption: choose a sign yourself for one reflection, then see what follows.';return false;}
+ S.sign[best.h]=best.r.sign;const tt=best.r.terms.slice().sort((a,b)=>Math.abs(b.t)-Math.abs(a.t));const shown=[];for(const q of tt){const key=[Math.abs(q.k),Math.abs(q.m)].sort().join('+');if(!shown.includes(key))shown.push(key);if(shown.length>=2)break;}
+ S.info[best.h]='triplet '+shown.map(s=>s+' → '+best.h).join(', ')+' ('+Math.round(best.P*100)+'%)';S.msg='Reflection '+best.h+' set to '+(best.r.sign>0?'+':'−')+' with confidence '+Math.round(best.P*100)+'%.';return true;}
+function evalSol(){const A=order.filter(h=>S.sign[h]);let m0=0,m1=0;A.forEach(h=>{const t=Math.sign(E[h]);if(S.sign[h]===t)m0++;if(S.sign[h]===t*(h%2?-1:1))m1++;});return{n:A.length,m0,m1,shifted:m1>m0,ok:Math.max(m0,m1)};}
+function est(x){let v=0;for(const h of order)if(S.sign[h])v+=S.sign[h]*Math.abs(E[h])*Math.cos(TAU*h*x);return v;}
+window.__p6={S,gen,reset,step,fixOrigin,evalSol,order:()=>order,E:()=>E,setStrong};
+gen();
+LESSONS.push({id:'L6',title:'Direct methods',blurb:'Phases hiding in the intensities themselves',
+build(art){
+ el('div','prose',`<h3>The amplitudes constrain the phases</h3>
+<p>The phases and amplitudes of different reflections are not independent. The reason is physical: a crystal is made of <b>atoms</b> (the density is concentrated in separate peaks) and the electron density can never be <b>negative</b>. These two facts restrict the phases that can go with a given set of amplitudes, and statistics turns the restriction into formulae. This is the idea behind <b>direct methods</b> (Hauptman and Karle, Nobel Prize 1985).</p>
+<p>Work with <b>normalised structure factors</b>, <i>E</i>, scaled so that the average |<i>E</i>|² is 1; "strong" reflections have large |<i>E</i>|. The key result is the <b>triplet relation</b>. For three strong reflections whose indices add to zero, <b><i>h</i> + <i>k</i> + <i>l</i> = 0</b> (in 1D: <i>h</i> = <i>k</i> + (<i>h</i> − <i>k</i>)):</p>
+<div class="eq">φ(<i>h</i>) ≈ φ(<i>k</i>) + φ(<i>h</i>−<i>k</i>)  &nbsp; (probably)</div>
+<p>The sum of the three phases is an <b>invariant</b>: it does not change when you move the origin (the shifts cancel), so the data can determine it. In a centrosymmetric structure phases are signs and the relation becomes the <b>Σ<sub>2</sub> relation</b>:</p>
+<div class="eq"><i>s</i>(<i>h</i>) ≈ sign Σ<sub><i>k</i></sub> <i>s</i>(<i>k</i>) <i>s</i>(<i>h</i>−<i>k</i>) |<i>E<sub>k</sub> E<sub>h−k</sub></i>|, &nbsp; with probability <i>P</i><sub>+</sub> = ½ + ½ tanh( |<i>E<sub>h</sub></i>| |Σ| / √<i>N</i> )</div>
+<p>In words: if two strong reflections have signs, the sign of the one that they add up to is probably the product of theirs. The more terms, the stronger they are, and the fewer atoms <i>N</i> there are, the more confident the prediction.</p>
+<div class="callout"><b class="t">The recipe in practice</b>
+<b>1.</b> Choose the origin by fixing a few phases (the freedom you saw in lesson 2). <b>2.</b> Spread those phases to other strong reflections with triplet relations. <b>3.</b> When stuck, <i>try</i> a phase for one reflection (a "symbol") and see whether the consequences hang together; keep several trial solutions. <b>4.</b> Compute an <b>E-map</b> and look for atoms. Programs such as SHELXS and SIR do this thousands of times in a few seconds.</div>
+<p>In the lab a six-atom centrosymmetric 1D structure is hidden. You see only the |<i>E</i>| values. Follow the recipe.</p>`,art);
+ const lab=el('section','lab','<h3>Determine the signs</h3><p class="lead">Rows are the strongest reflections. Press <b>Fix the origin</b>, then <b>Step</b> to apply triplet relations one at a time. When no sign is confident enough, click + or − yourself.</p>',art);
+ const grid=el('div','labgrid',null,lab),side=el('div','side',null,grid),plots=el('div','plots',null,grid);
+ let cvM,tb;const upd=()=>{render();cvM.redraw();};
+ const r1=el('div','row',null,side);
+ button(r1,'1. Fix the origin',()=>{if(!S.originH)fixOrigin();upd();});button(r1,'2. Step',()=>{step();upd();});button(r1,'Run to end',()=>{let n=0;while(step()&&n++<50);upd();});
+ const r2=el('div','row',null,side);button(r2,'Reset',()=>{reset();upd();});button(r2,'New structure',()=>{S.seed++;gen();reset();upd();});
+ checkbox(side,'Show the true signs',S.reveal,v=>{S.reveal=v;upd();});
+ slider(side,{label:'Strong reflections used',min:6,max:18,step:1,value:S.nStrong,on:v=>{S.nStrong=v;setStrong();reset();upd();}});
+ slider(side,{label:'Confidence needed to accept a sign',min:.7,max:.99,step:.01,value:S.thr,fmt:v=>Math.round(v*100)+'%',on:v=>{S.thr=v;}});
+ const rd=el('div','read',null,side);
+ const tw=el('div',null,null,plots);tw.style.overflowX='auto';tb=el('table','tbl',null,tw);
+ cvM=makeCanvas(plots,260,(c,w,h,P)=>{
+  const L=40,R=12,T=28,B=34,pw=w-L-R,ph=h-T-B,ev=evalSol();const off=ev.shifted?.5:0;
+  let mn=-1,mx=1;for(let i=0;i<=200;i++){const v=est(i/200);mn=Math.min(mn,v);mx=Math.max(mx,v);}const X=x=>L+x*pw,Y=v=>T+ph-(v-mn)/(mx-mn)*ph;
+  c.strokeStyle=P.grid;c.lineWidth=1;c.beginPath();for(let i=0;i<=4;i++){c.moveTo(X(i/4),T);c.lineTo(X(i/4),T+ph);}c.moveTo(L,Y(0));c.lineTo(L+pw,Y(0));c.stroke();
+  for(let i=0;i<=4;i++)txt(c,(i/4).toFixed(2),X(i/4),h-16,P.mut,'center');txt(c,'position x',L+pw/2,h-2,P.mut,'center');
+  txt(c,'E-map from the signs you have assigned (blue) and the true atoms (▲)',L,16,P.fg,'left','bold 13px system-ui');
+  c.beginPath();for(let i=0;i<=400;i++){const v=est(i/400);i?c.lineTo(X(i/400),Y(v)):c.moveTo(X(0),Y(v));}c.strokeStyle=P.acc;c.lineWidth=3;c.stroke();
+  const at=[];xs.forEach(x=>{at.push(mod1(x+off));at.push(mod1(-x+off));});
+  if(ev.n>0||S.reveal)at.forEach(x=>{c.fillStyle=P.acc2;c.beginPath();c.moveTo(X(x),T+ph+3);c.lineTo(X(x)-6,T+ph+13);c.lineTo(X(x)+6,T+ph+13);c.closePath();c.fill();});
+ });
+ function render(){
+  const ev=evalSol(),cols=['h','|E|','True sign','Sign','Candidate from triplets','How it was found'];
+  tb.innerHTML='<thead><tr>'+cols.map((c,i)=>'<th'+(i<4?' class="c"':'')+'>'+c+'</th>').join('')+'</tr></thead>';const body=el('tbody',null,null,tb);
+  order.forEach(h=>{const tr=el('tr',null,null,body),s=S.sign[h]||0,t=Math.sign(E[h]),p=prob(h);
+   el('td','c','<b>'+h+'</b>',tr);el('td','c',Math.abs(E[h]).toFixed(2),tr);
+   el('td','c',S.reveal?(t>0?'+':'−'):'<span class="sub">hidden</span>',tr);
+   const td=el('td','c',null,tr);[['+',1],['−',-1],['?',0]].forEach(q=>{const b=button(td,q[0],()=>{if(q[1])S.sign[h]=q[1];else{delete S.sign[h];if(S.originH===h)S.originH=0;}S.info[h]=q[1]?'trial (your choice)':'';upd();},'sg'+(s===q[1]?' on':''));});
+   el('td','c',s?'<span class="sub">assigned</span>':(p.sign?(p.sign>0?'+':'−')+' ('+Math.round(p.P*100)+'%)':'<span class="sub">no information</span>'),tr);
+   el('td',null,'<span class="sub">'+(S.info[h]||'')+'</span>',tr);});
+  let t='<b>'+ev.n+'</b> of '+order.length+' signs assigned.';
+  if(ev.n)t+=' Agreement with the true structure: <b>'+ev.ok+' of '+ev.n+'</b>'+(ev.shifted?' (the true structure shifted by ½ a cell: an equally valid origin choice).':'.');
+  rd.innerHTML=t+(S.msg?'<br><span class="sub">'+S.msg+'</span>':'');}
+ render();
+},
+quiz:[
+ {t:'What makes it possible to estimate phases from intensities alone in direct methods?',a:'Physical constraints: the electron density is non-negative and concentrated in discrete atoms. These link the phases of different reflections.',w:['The detector secretly records the phase.','Phases are always zero for strong reflections.','A heavy atom must be present.'],why:'Positivity and atomicity mean that not every combination of phases is allowed for a given set of amplitudes. Statistics turns this into the triplet and Σ<sub>2</sub> relations.'},
+ {t:'Reflections 1 and 2 are both strong and have signs + and +. Reflection 3 is also strong. What does the Σ<sub>2</sub> relation suggest for the sign of reflection 3?',a:'Probably +, the product of the two signs (3 = 1 + 2).',w:['Probably −.','It is exactly 50:50 whatever the signs.','It must be zero.'],why:'<i>s</i>(3) ≈ <i>s</i>(1) <i>s</i>(2) = (+)(+) = +. The confidence grows with |<i>E</i>|<sub>1</sub> |<i>E</i>|<sub>2</sub> |<i>E</i>|<sub>3</sub> and with the number of independent triplets that agree.'},
+ {t:'Why is it legitimate to choose the sign of the first reflection (the origin-fixing reflection) yourself?',a:'Moving the origin changes the phases but not the structure, so any allowed origin gives an equally valid answer.',w:['Because the first reflection is always positive.','Because the first reflection has zero intensity.','Because the intensities depend on the sign.'],why:'In this centrosymmetric 1D case the allowed origins are 0 and ½ a cell; shifting by ½ flips the sign of every odd reflection. Choosing one odd sign picks the origin. The lab detects this and shows when your solution is the true one shifted by ½.',hint:'Look at the line under the table when your solution is the true structure shifted by half a cell.'},
+ {t:'The triplet phase sum φ(<i>h</i>) + φ(<i>k</i>) − φ(<i>h</i>+<i>k</i>) can be estimated from intensities, but individual phases cannot. Why?',a:'The triplet sum is origin-independent (a structure invariant); a single phase depends on where you put the origin.',w:['The triplet sum is always zero.','Single phases are too small to estimate.','Triplets use the heavy atoms.'],why:'Shifting the origin adds 2π<i>hs</i> to φ(<i>h</i>), 2π<i>ks</i> to φ(<i>k</i>) and 2π(<i>h</i>+<i>k</i>)<i>s</i> to φ(<i>h</i>+<i>k</i>): the three shifts cancel in the combination. This is exactly the origin freedom of lesson 2.'},
+ {task:'Press <b>Fix the origin</b>, then <b>Step</b> repeatedly (or Run to end). Get at least <b>6 signs assigned</b>, with the agreement to the true structure (including the ½-cell shift option) at <b>100%</b>. Use trial signs of your own if the steps stall.',
+  check(){const e=evalSol();if(e.n<6)return{ok:false,msg:'Only '+e.n+' signs assigned. Fix the origin first, then use Step; if it stalls, click + or − on a strong reflection.'};return e.ok===e.n?{ok:true}:{ok:false,msg:e.n-e.ok+' of the signs disagree with the true structure. Reset and try the opposite choice for your trial sign.'};},
+  why:'This is a miniature of what SHELXS or SIR do: fix the origin, propagate with triplets, and test alternatives when the propagation stalls. Real programs explore many trial solutions and rank them by figures of merit.'}
+]});
+})();
+
+/* ===== Lesson 7: dual-space / charge flipping ===== */
+(function(){
+const N=64,SIG=1.1;
+const S={seed:1,d:0.6,iter:0,R:[],run:false,aligned:true,delta:0,match:null};
+let truth,amp,TT,tre,tim,g,re,im;
+function mkTruth(){const r=mulberry(97+S.seed*13),atoms=[],Zs=[6,6,6,7,7,8,8,16,6];let guard=0;
+ while(atoms.length<Zs.length&&guard++<5000){const x=r(),y=r();if(atoms.every(a=>{const dx=Math.min(Math.abs(a.x-x),1-Math.abs(a.x-x)),dy=Math.min(Math.abs(a.y-y),1-Math.abs(a.y-y));return Math.hypot(dx,dy)*N>8;}))atoms.push({x,y,Z:Zs[atoms.length]});}
+ truth=gaussField(atoms,N,SIG);S.atoms=atoms;
+ re=Float64Array.from(truth);im=new Float64Array(N*N);fft2(re,im,N,false);amp=new Float64Array(N*N);for(let i=0;i<N*N;i++)amp[i]=Math.hypot(re[i],im[i]);
+ const z=zs(truth);tre=Float64Array.from(z);tim=new Float64Array(N*N);fft2(tre,tim,N,false);}
+function zs(a){const n=a.length;let m=0;for(const v of a)m+=v;m/=n;let s=0;for(const v of a)s+=(v-m)*(v-m);s=Math.sqrt(s/n)||1;const o=new Float64Array(n);for(let i=0;i<n;i++)o[i]=(a[i]-m)/s;return o;}
+function init(){S.iter=0;S.R=[];S.match=null;const p=hermPhases(N,mulberry(1000+S.seed*31+(S.restart||0)));p[0]=0;re=new Float64Array(N*N);im=new Float64Array(N*N);for(let i=0;i<N*N;i++){re[i]=amp[i]*Math.cos(p[i]);im[i]=amp[i]*Math.sin(p[i]);}fft2(re,im,N,true);g=Float64Array.from(re);
+ re=new Float64Array(N*N);im=new Float64Array(N*N);}
+function iterate(){let m=0;for(let i=0;i<N*N;i++)m+=g[i];m/=N*N;let s=0;for(let i=0;i<N*N;i++)s+=(g[i]-m)*(g[i]-m);s=Math.sqrt(s/(N*N));const dl=S.d*s;S.delta=dl;
+ for(let i=0;i<N*N;i++){re[i]=g[i]<dl?-g[i]:g[i];im[i]=0;}
+ fft2(re,im,N,false);let num=0,den=0;for(let i=0;i<N*N;i++){num+=Math.abs(Math.hypot(re[i],im[i])-amp[i]);den+=amp[i];}S.R.push(num/den);
+ for(let i=1;i<N*N;i++){const a=Math.hypot(re[i],im[i])||1e-12,f=amp[i]/a;re[i]*=f;im[i]*=f;}
+ fft2(re,im,N,true);g.set(re);S.iter++;}
+function invert(a){const o=new Float64Array(N*N);for(let y=0;y<N;y++)for(let x=0;x<N;x++)o[y*N+x]=a[((N-y)%N)*N+((N-x)%N)];return o;}
+function bestMatch(){const A=zs(g);let best={c:-9};for(let inv=0;inv<2;inv++){const B=inv?invert(A):A,r=Float64Array.from(B),i2=new Float64Array(N*N);fft2(r,i2,N,false);
+  for(let i=0;i<N*N;i++){const ar=r[i],ai=i2[i];r[i]=ar*tre[i]+ai*tim[i];i2[i]=ar*tim[i]-ai*tre[i];}fft2(r,i2,N,true);
+  let bi=0;for(let i=1;i<N*N;i++)if(r[i]>r[bi])bi=i;const c=r[bi]/(N*N);if(c>best.c)best={c,sx:bi%N,sy:Math.floor(bi/N),inv};}return best;}
+function alignedMap(b){let B=b.inv?invert(g):g;const o=new Float64Array(N*N);for(let y=0;y<N;y++)for(let x=0;x<N;x++)o[((y+b.sy)%N)*N+((x+b.sx)%N)]=B[y*N+x];return o;}
+mkTruth();init();
+window.__p7={S,init,iterate,bestMatch,mkTruth,get g(){return g;}};
+LESSONS.push({id:'L7',title:'Dual-space methods',blurb:'Charge flipping: bouncing between two worlds',
+build(art){
+ S.run=false;
+ el('div','prose',`<h3>Impose what you know in each space</h3>
+<p>Direct methods work in reciprocal space. A newer family of methods, <b>dual-space</b> or <b>iterative projection</b> algorithms, shuttle back and forth between reciprocal space and real space and impose a different piece of knowledge in each:</p>
+<ul><li><b>In reciprocal space</b> we know the measured amplitudes |<i>F</i><sub>obs</sub>|. Force the amplitudes of the current guess to match them, and keep the phases.</li>
+<li><b>In real space</b> we know the density is concentrated in atoms and not negative. Reduce what does not look like atoms.</li></ul>
+<p><b>Charge flipping</b> (Oszlányi and Sütő, 2004) is the simplest such algorithm. It starts from the measured amplitudes with <i>random</i> phases and repeats:</p>
+<ol><li>Transform to real space: you get a noisy map ρ.</li>
+<li><b>Flip the sign</b> of all density below a small threshold δ (the weak and negative regions), leaving the high peaks alone.</li>
+<li>Transform back; keep the <i>phases</i> you now have, and replace the <i>amplitudes</i> by the observed ones. Go to step 1.</li></ol>
+<p>Nothing in the recipe knows what an atom is, yet for a long time the random map just wanders. Then, suddenly, the agreement with the data (the <b>R-factor</b>, below) drops sharply and the atoms appear. Related ideas power the programs SHELXD, SHELXT, SUPERFLIP, and phase retrieval in lensless X-ray imaging.</p>
+<div class="callout warn"><b class="t">Shifted or inverted answers are fine</b>The measured amplitudes are the same if the whole structure is moved or inverted through a point, so the algorithm may land on any of those equivalent solutions. The lab can show the aligned map so you can compare it with the truth.</div>
+<p>The hidden "crystal" has nine atoms in a 64 × 64 cell. The only experimental input is its set of amplitudes.</p>`,art);
+ const lab=el('section','lab','<h3>Run charge flipping</h3><p class="lead">Press <b>Run</b> and watch the map and the R-factor. If it stalls for a long time, <b>Restart</b> from different random phases, or change δ.</p>',art);
+ const grid=el('div','labgrid',null,lab),side=el('div','side',null,grid),plots=el('div','plots',null,grid);
+ let cvM,cvT,cvH,cvR;
+ const sd=slider(side,{label:'Threshold δ (in units of the map\'s standard deviation)',min:.2,max:1.6,step:.05,value:S.d,fmt:v=>v.toFixed(2)+' σ',on:v=>{S.d=v;}});
+ const r1=el('div','row',null,side);
+ const bRun=button(r1,'Run',()=>{S.run=!S.run;bRun.textContent=S.run?'Pause':'Run';if(S.run)loop();});
+ button(r1,'Step',()=>{S.run=false;bRun.textContent='Run';iterate();draw();});
+ button(r1,'Restart',()=>{S.run=false;bRun.textContent='Run';S.restart=(S.restart||0)+1;init();draw();});
+ button(r1,'New structure',()=>{S.run=false;bRun.textContent='Run';S.seed++;S.restart=0;mkTruth();init();draw();});
+ checkbox(side,'Align my map with the truth for display (undo shift / inversion)',S.aligned,v=>{S.aligned=v;draw();});
+ const rd=el('div','read',null,side);
+ const two=el('div','two',null,plots);
+ const d1=el('div',null,null,two),d2=el('div',null,null,two);
+ el('p','cap','<b>Current map</b> (observed amplitudes, current phases)',d1);el('p','cap','<b>The true structure</b> (hidden from the algorithm)',d2);
+ cvM=makeCanvas(d1,250,(c,w,h)=>{const b=S.match||bestMatch();let m=S.aligned?alignedMap(b):g,mn=1e9,mx=-1e9;for(const v of m){mn=Math.min(mn,v);mx=Math.max(mx,v);}drawSquare(c,fieldCanvas(N,i=>viridis((m[i]-mn)/(mx-mn))),w,h);});
+ cvT=makeCanvas(d2,250,(c,w,h)=>{let mx=0;for(const v of truth)mx=Math.max(mx,v);drawSquare(c,fieldCanvas(N,i=>viridis(Math.pow(truth[i]/mx,.6))),w,h);});
+ const two2=el('div','two',null,plots),e1=el('div',null,null,two2),e2=el('div',null,null,two2);
+ el('p','cap','<b>Map values</b> and the flipping threshold δ',e1);el('p','cap','<b>R-factor</b> against iteration',e2);
+ cvH=makeCanvas(e1,170,(c,w,h,P)=>{const nb=60;let mn=1e9,mx=-1e9;for(const v of g){mn=Math.min(mn,v);mx=Math.max(mx,v);}const bins=new Float64Array(nb);for(const v of g)bins[Math.min(nb-1,Math.floor((v-mn)/(mx-mn+1e-12)*nb))]++;
+  let bm=0;for(let i=0;i<nb;i++){bins[i]=Math.sqrt(bins[i]);bm=Math.max(bm,bins[i]);}const L=10,R=10,T=14,B=26,pw=w-L-R,ph=h-T-B;
+  for(let i=0;i<nb;i++){const v0=mn+(mx-mn)*i/nb,fl=v0<S.delta;c.fillStyle=fl?P.acc2:P.acc;const bh=bins[i]/bm*ph;c.fillRect(L+pw*i/nb,T+ph-bh,pw/nb-1,bh);}
+  const dx=L+pw*(S.delta-mn)/(mx-mn);c.strokeStyle=P.fg;c.lineWidth=2;c.beginPath();c.moveTo(dx,T);c.lineTo(dx,T+ph);c.stroke();txt(c,'δ',dx+4,T+10,P.fg);
+  txt(c,'orange = values below δ: sign flipped',L,h-8,P.acc2);});
+ cvR=makeCanvas(e2,170,(c,w,h,P)=>{const L=40,R=10,T=14,B=26,pw=w-L-R,ph=h-T-B,n=S.R.length,xm=Math.max(100,n);
+  c.strokeStyle=P.grid;c.lineWidth=1;c.beginPath();for(let i=0;i<=3;i++){const y=T+ph*i/3;c.moveTo(L,y);c.lineTo(L+pw,y);}c.stroke();
+  [0,.25,.5,.75].forEach((v,i)=>txt(c,v.toFixed(2),L-4,T+ph*(1-v/.75)+4,P.mut,'right','11px system-ui'));
+  txt(c,'iteration '+n,L+pw,h-8,P.mut,'right');
+  if(n>1){c.beginPath();S.R.forEach((v,i)=>{const x=L+pw*i/xm,y=T+ph*(1-clamp(v,0,.75)/.75);i?c.lineTo(x,y):c.moveTo(x,y);});c.strokeStyle=P.acc;c.lineWidth=2;c.stroke();}});
+ function draw(){S.match=bestMatch();[cvM,cvH,cvR].forEach(o=>o.redraw());
+  const r=S.R.length?S.R[S.R.length-1]:NaN;rd.innerHTML='Iteration <b>'+S.iter+'</b> · R = <b>'+(isNaN(r)?'–':r.toFixed(3))+'</b><br>Match with the true structure (allowing shift and inversion): <b>'+S.match.c.toFixed(2)+'</b>'+(S.match.c>.9?' <span style="color:var(--ok)">— solved</span>':'');}
+ function loop(){if(!S.run||!art.isConnected){S.run=false;return;}for(let k=0;k<3;k++)iterate();draw();if(S.iter>5000){S.run=false;bRun.textContent='Run';return;}requestAnimationFrame(loop);}
+ S.match=bestMatch();draw();
+},
+quiz:[
+ {t:'Which two kinds of knowledge does charge flipping alternately impose?',a:'In reciprocal space: the observed amplitudes. In real space: the density is concentrated in positive atomic peaks.',w:['In reciprocal space: the observed phases. In real space: the unit cell parameters.','In reciprocal space: the space group. In real space: the heavy atom positions.','Only the measured amplitudes are used; nothing is imposed in real space.'],why:'The real-space step flips the weak and negative density (so it becomes "atom-like"); the reciprocal-space step restores the measured amplitudes. The phases are the only thing allowed to float.'},
+ {t:'What is the only experimental input to the algorithm?',a:'The measured amplitudes |<i>F</i><sub>obs</sub>| (the intensities).',w:['A model of the molecule.','The phases from a heavy-atom derivative.','The Patterson map with its peaks assigned.'],why:'No model, no heavy atom, no phases. Random starting phases are used and the constraints do the rest. This is why dual-space methods are called "ab initio".'},
+ {t:'The algorithm converges to a map that looks like the true structure but shifted and/or inverted. Is this a failure?',a:'No. The measured amplitudes are identical for shifted or inverted copies of the structure, so these solutions are equally valid.',w:['Yes: the true structure was not found.','Yes, but only because δ was too large.','No, but only for centrosymmetric structures.'],why:'Origin freedom again (lesson 2). Inversion gives the mirror-image (enantiomorphic) structure with identical intensities; in a real analysis the correct hand has to be decided afterwards, for instance from anomalous scattering.'},
+ {t:'What happens if δ is much too large?',a:'Most of the map, including real atoms, gets flipped, and the algorithm does not settle on a good structure.',w:['Nothing: δ has no effect.','The algorithm converges faster.','The amplitudes are changed.'],why:'δ should be low enough to leave the atoms alone but high enough to flip the noise. Experiment with the slider and the histogram to see which values flip what.',hint:'Move δ to the far right in the lab and run it.'},
+ {task:'Run the algorithm until the match with the true structure is <b>above 0.90</b>. You may restart, change δ, or press New structure.',
+  check(){S.match=bestMatch();return S.match.c>.9?{ok:true}:{ok:false,msg:'The match is '+S.match.c.toFixed(2)+'. Let it run for longer; if the R-factor stays high, Restart, or try δ between 0.5 σ and 0.8 σ.'};},
+  why:'You watched a random map "lock on" to the structure. The R-factor drops because the amplitudes of the flipped map finally agree with the measurement: a sign that the phases are essentially correct.'}
+]});
+})();
+
+/* ===== Lesson 8: experimental phasing (Harker construction) ===== */
+(function(){
+const S={fp:34,pp:70,fh:24,ph:200,two:false,fh2:20,ph2:310,noise:0,truth:false,eps:[.8,-.6]};
+const cx=(a,p)=>({x:a*Math.cos(p*DEG),y:a*Math.sin(p*DEG)});
+function inter(c0,r0,c1,r1){const dx=c1.x-c0.x,dy=c1.y-c0.y,d=Math.hypot(dx,dy);if(d<1e-9)return[];const a=(r0*r0-r1*r1+d*d)/(2*d);let h2=r0*r0-a*a;const miss=h2<0;if(miss)h2=0;const h=Math.sqrt(h2),mx=c0.x+a*dx/d,my=c0.y+a*dy/d;return{pts:[{x:mx+h*dy/d,y:my-h*dx/d},{x:mx-h*dy/d,y:my+h*dx/d}],miss};}
+function model(){const FP=cx(S.fp,S.pp),FH=cx(S.fh,S.ph),FH2=cx(S.fh2,S.ph2);
+ const k=S.noise/100;const aPH=Math.hypot(FP.x+FH.x,FP.y+FH.y)*(1+k*S.eps[0]),aPH2=Math.hypot(FP.x+FH2.x,FP.y+FH2.y)*(1+k*S.eps[1]);
+ const c1={x:-FH.x,y:-FH.y},c2={x:-FH2.x,y:-FH2.y},o={x:0,y:0};
+ const I=inter(o,S.fp,c1,aPH);let pts=I.pts||[];let best=null;
+ if(S.two&&pts.length){const res=pts.map(p=>Math.abs(Math.hypot(p.x-c2.x,p.y-c2.y)-aPH2));best=res[0]<=res[1]?0:1;}
+ return{FP,FH,FH2,aPH,aPH2,c1,c2,pts,miss:I.miss,best};}
+const ang=p=>wrapDeg(Math.atan2(p.y,p.x)/DEG);
+const dphi=(a,b)=>{let d=Math.abs(wrapDeg(a)-wrapDeg(b));return d>180?360-d:d;};
+window.__p8={S,model};
+LESSONS.push({id:'L8',title:'Experimental phasing',blurb:'Using heavy atoms and anomalous scattering',
+build(art){
+ el('div','prose',`<h3>Change the sample so the phases show up in the intensities</h3>
+<p>For proteins, direct methods and charge flipping usually fail: there are thousands of atoms and the data seldom reach atomic resolution. The classic solution is to <b>modify the crystal</b> so that the same reflection can be measured twice, with the two measurements related by something you can calculate.</p>
+<p>In <b>isomorphous replacement</b> a few heavy atoms (mercury, platinum, gold…) are soaked into the crystal without disturbing its structure. For each reflection the derivative's structure factor is the native one plus the heavy-atom part:</p>
+<div class="eq"><i>F</i><sub>PH</sub> = <i>F</i><sub>P</sub> + <i>F</i><sub>H</sub></div>
+<p>We measure |<i>F</i><sub>P</sub>| and |<i>F</i><sub>PH</sub>|. A small number of heavy atoms means their positions (and so the complex number <i>F</i><sub>H</sub>) can be found from a Patterson map or direct methods. Now each measurement is a circle in the complex plane (the <b>Harker construction</b>):</p>
+<ul><li><i>F</i><sub>P</sub> lies on a circle of radius |<i>F</i><sub>P</sub>| centred on the origin;</li>
+<li><i>F</i><sub>P</sub> = <i>F</i><sub>PH</sub> − <i>F</i><sub>H</sub> also lies on a circle of radius |<i>F</i><sub>PH</sub>| centred at −<i>F</i><sub>H</sub>.</li></ul>
+<p>The true <i>F</i><sub>P</sub> is at an intersection. Two circles meet at <b>two points</b>, so a single derivative leaves a <b>two-fold ambiguity</b> (SIR). A second derivative with a different heavy-atom arrangement draws a third circle, which passes through only one of the two points (MIR). With real data the circles do not meet exactly because of measurement error, so the best phase is a probability-weighted choice.</p>
+<div class="callout"><b class="t">Other ways to get the same job done</b>
+<b>Anomalous scattering (SAD, MAD):</b> near an absorption edge a heavy atom scatters with an extra phase shift, so the two members of a Friedel pair, <i>F</i>(<i>hkl</i>) and <i>F</i>(−<i>h</i>−<i>k</i>−<i>l</i>), differ in intensity. That difference plays the role of the derivative. Selenomethionine proteins are the standard example.<br>
+<b>Molecular replacement:</b> if a similar structure is already known, rotate and place it in the new cell and use its phases as the first guess (powerful, but exposed to model bias, lesson 4).</div>
+<p>Try the construction below. The yellow-orange dot is the true <i>F</i><sub>P</sub>; the app finds the intersections from the circles alone.</p>`,art);
+ const lab=el('section','lab','<h3>The Harker diagram</h3><p class="lead">Set the true native structure factor and the heavy-atom contribution. The app then "measures" |<i>F</i><sub>P</sub>| and |<i>F</i><sub>PH</sub>|, throws the phases away, and recovers phase candidates from the circles.</p>',art);
+ const grid=el('div','labgrid',null,lab),side=el('div','side',null,grid),plots=el('div','plots',null,grid);
+ let cv;const upd=()=>{rows.forEach(r=>r.show(S.two));cv.redraw();rd.innerHTML=read();};
+ slider(side,{label:'True |<i>F</i><sub>P</sub>|',min:10,max:60,step:1,value:S.fp,on:v=>{S.fp=v;upd();}});
+ slider(side,{label:'True phase of <i>F</i><sub>P</sub>',min:0,max:360,step:1,value:S.pp,fmt:v=>v+'°',on:v=>{S.pp=v;upd();}});
+ slider(side,{label:'Heavy atoms: |<i>F</i><sub>H</sub>|',min:5,max:40,step:1,value:S.fh,on:v=>{S.fh=v;upd();}});
+ slider(side,{label:'Heavy atoms: phase of <i>F</i><sub>H</sub>',min:0,max:360,step:1,value:S.ph,fmt:v=>v+'°',on:v=>{S.ph=v;upd();}});
+ checkbox(side,'Add a second derivative (MIR)',S.two,v=>{S.two=v;upd();});
+ const rows=[slider(side,{label:'2nd derivative: |<i>F</i><sub>H2</sub>|',min:5,max:40,step:1,value:S.fh2,on:v=>{S.fh2=v;upd();}}),slider(side,{label:'2nd derivative: phase',min:0,max:360,step:1,value:S.ph2,fmt:v=>v+'°',on:v=>{S.ph2=v;upd();}})];rows.forEach(r=>r.show(S.two));
+ slider(side,{label:'Measurement error in |<i>F</i><sub>PH</sub>|',min:0,max:15,step:.5,value:S.noise,fmt:v=>v+' %',on:v=>{S.noise=v;upd();}});
+ checkbox(side,'Show the true <i>F</i><sub>P</sub>',S.truth,v=>{S.truth=v;cv.redraw();});
+ const rd=el('div','read',null,side);
+ function read(){const m=model();let t='Phase candidates: ';if(!m.pts.length)return'No intersection.';t+=m.pts.map((p,i)=>'<b>'+ang(p).toFixed(0)+'°</b>').join(' and ');
+  if(m.miss)t+='<br><span class="sub">The circles just miss: with errors, the closest approach is used.</span>';
+  if(S.two&&m.best!=null)t+='<br>Choosing with the third circle: <b>'+ang(m.pts[m.best]).toFixed(0)+'°</b> (error '+dphi(ang(m.pts[m.best]),S.pp).toFixed(0)+'° from the true value)';
+  else if(!S.two)t+='<br>Error of each candidate: '+m.pts.map(p=>dphi(ang(p),S.pp).toFixed(0)+'°').join(' and ');return t;}
+ cv=makeCanvas(plots,430,(c,w,h,P)=>{
+  const m=model(),X=w/2,Y=h/2;let ext=S.fp;[[m.c1,m.aPH],[m.c2,m.aPH2]].forEach((q,i)=>{if(i===0||S.two)ext=Math.max(ext,Math.hypot(q[0].x,q[0].y)+q[1]);});ext=Math.max(60,Math.ceil(ext/20)*20);const s=0.46*Math.min(w,h)/ext,pt=p=>[X+p.x*s,Y-p.y*s];
+  c.strokeStyle=P.grid;c.lineWidth=1;c.beginPath();c.moveTo(6,Y);c.lineTo(w-6,Y);c.moveTo(X,6);c.lineTo(X,h-6);c.stroke();txt(c,'real',w-10,Y-6,P.mut,'right');txt(c,'imaginary',X+6,16,P.mut);
+  const circ=(ctr,r,col,lab,th)=>{const q=pt(ctr);c.strokeStyle=col;c.lineWidth=2.4;c.beginPath();c.arc(q[0],q[1],r*s,0,TAU);c.stroke();c.fillStyle=col;c.beginPath();c.arc(q[0],q[1],3.5,0,TAU);c.fill();const lx=q[0]+r*s*Math.cos(th*DEG),ly=q[1]-r*s*Math.sin(th*DEG);txt(c,lab,lx,ly+(Math.sin(th*DEG)>0?-6:15),col,lx>w*0.5?'right':'left','bold 12px system-ui');};
+  circ({x:0,y:0},S.fp,P.acc,'circle 1: radius |F_P|',135);circ(m.c1,m.aPH,P.acc2,'circle 2: centre −F_H, radius |F_PH|',-45);if(S.two)circ(m.c2,m.aPH2,P.c3,'circle 3: centre −F_H2, radius |F_PH2|',250);
+  const o=pt({x:0,y:0}),fh=pt(m.FH);c.strokeStyle=P.acc2;c.setLineDash([5,4]);c.lineWidth=1.5;c.beginPath();c.moveTo(o[0],o[1]);c.lineTo(fh[0],fh[1]);c.stroke();c.setLineDash([]);txt(c,'F_H',fh[0]+5,fh[1]-5,P.acc2,'left','bold 12px system-ui');
+  m.pts.forEach((p,i)=>{const q=pt(p),good=S.two&&m.best===i;c.fillStyle=S.two&&!good?P.mut:P.c4;c.beginPath();c.arc(q[0],q[1],7,0,TAU);c.fill();c.strokeStyle=P.bg;c.lineWidth=2;c.stroke();c.strokeStyle=P.c4;c.lineWidth=1.5;c.beginPath();c.moveTo(o[0],o[1]);c.lineTo(q[0],q[1]);c.stroke();txt(c,'φ = '+ang(p).toFixed(0)+'°',q[0]+10,q[1]+4,S.two&&!good?P.mut:P.c4,'left','bold 13px system-ui');});
+  if(S.truth){const q=pt(m.FP);c.fillStyle=P.acc2;c.beginPath();c.arc(q[0],q[1],5,0,TAU);c.fill();txt(c,'true F_P',q[0]-8,q[1]-10,P.acc2,'right','bold 12px system-ui');}
+  txt(c,'Green dots: phase candidates for F_P (where the circles meet).',10,h-8,P.mut);
+ });
+ rd.innerHTML=read();
+},
+quiz:[
+ {t:'With a single heavy-atom derivative (SIR), how many phase solutions does each reflection have, and why?',a:'Two, because two circles in the plane normally intersect at two points.',w:['One, because the phases are measured directly.','Four, one per quadrant.','Zero, because the circles never meet.'],why:'The circles for |<i>F</i><sub>P</sub>| and |<i>F</i><sub>PH</sub>| intersect twice. One point is the true <i>F</i><sub>P</sub>; the other is a mirror image about the line through the two centres.'},
+ {t:'How does a second, different derivative (MIR) resolve the ambiguity?',a:'It adds a third circle that passes through only one of the two intersections.',w:['It doubles the intensity of the data.','It removes the heavy atoms from the crystal.','It measures the phase directly.'],why:'Switch on the second derivative in the lab: three circles meet at one point. With measurement error they only nearly meet, so real programs compute probabilities.',hint:'Tick "Add a second derivative" and watch which candidate stays green.'},
+ {t:'What must be known about the heavy atoms before a Harker diagram can be drawn?',a:'Their positions in the cell: they give <i>F</i><sub>H</sub> (its amplitude and phase), found from a Patterson map or by direct methods.',w:['Nothing: the diagram needs only the intensities.','Only how many there are.','Their positions in the <i>native</i> structure only.'],why:'This is why lesson 5 matters: the Patterson function of the (small) heavy-atom substructure reveals its positions. Then <i>F</i><sub>H</sub> is calculated, and it fixes the centre of the second circle.'},
+ {t:'Molecular replacement uses the phases of a similar known structure. What is the main danger?',a:'Model bias: the map tends to look like the starting model, including its errors.',w:['The intensities become negative.','The unit cell changes.','Molecular replacement can only be used for small molecules.'],why:'Lesson 4 in action. The remedy is careful refinement, and maps (such as omit or composite omit maps) that reduce the influence of the model.'},
+ {task:'With <b>one derivative</b> and no measurement error, set the heavy-atom phase so the <b>two phase candidates merge into one</b> (the circles touch). Hint: this happens when <i>F</i><sub>H</sub> is parallel or antiparallel to <i>F</i><sub>P</sub>.',
+  check(){if(S.two||S.noise>0)return{ok:false,msg:'Use one derivative and no measurement error.'};const m=model();if(m.pts.length<2)return{ok:false,msg:'No intersection.'};const d=Math.hypot(m.pts[0].x-m.pts[1].x,m.pts[0].y-m.pts[1].y);return d<2.5?{ok:true}:{ok:false,msg:'The two candidates are still '+d.toFixed(0)+' units apart. Make the heavy-atom phase equal to the protein phase ('+S.pp+'°) or 180° away from it.'};},
+  why:'When <i>F</i><sub>H</sub> lies along <i>F</i><sub>P</sub> the two circles are tangent and the phase is unique. But this is a trap: in that geometry the heavy atom changes only the length of <i>F</i>, so the phase estimate is extremely sensitive to measurement error. Good phasing needs <i>F</i><sub>H</sub> at a substantial angle to <i>F</i><sub>P</sub>.'}
+]});
+})();
+
+/* ===== Lesson 9: putting it together ===== */
+(function(){
+LESSONS.push({id:'L9',title:'Putting it together',blurb:'Which method when, and the final test',
+build(art){
+ const sb=el('section','lab','<h3>Your progress</h3>',art);
+ const tb=el('table','tbl',null,sb);
+ tb.innerHTML='<thead><tr><th>Lesson</th><th class="c">Questions answered</th><th class="c">Right first time</th></tr></thead>';
+ const bd=el('tbody',null,null,tb);
+ LESSONS.slice(0,8).forEach((L,i)=>{const s=lessonStat(L);el('tr',null,'<td>'+(i+1)+'. '+L.title+'</td><td class="c">'+s.done+' / '+s.n+'</td><td class="c">'+s.first+'</td>',bd);});
+ el('div','prose',`<h3>The whole story in one page</h3>
+<p><b>The problem.</b> Diffraction measures intensities, |<i>F</i>|². The electron density needs <i>F</i> with its phase. The phases carry most of the structural information (lesson 4), so they must be found by some other means.</p>
+<p><b>The ways out</b> all use extra knowledge to get phases back:</p>
+<div class="flow">
+<div><b>Patterson / heavy atom</b><br>A map of vectors computed from |<i>F</i>|². A dominant heavy atom is located, and its phases give a first approximation.</div>
+<div><b>Direct methods</b><br>Positivity and atomicity link the phases of strong reflections (triplets, Σ<sub>2</sub>). The workhorse for small molecules: SHELXS, SIR.</div>
+<div><b>Dual-space methods</b><br>Alternate real-space constraints (charge flipping, peak picking) with reciprocal-space amplitudes. SHELXD, SHELXT, SUPERFLIP.</div>
+<div><b>Experimental phasing</b><br>Heavy-atom derivatives (SIR/MIR) or anomalous scattering (SAD/MAD) make the phase appear as an intensity difference. Macromolecules.</div>
+<div><b>Molecular replacement</b><br>Phases borrowed from a related known structure. Fast, but biased towards the model.</div></div>
+<h3>After the phases</h3>
+<p>A first set of phases is rarely perfect. The usual workflow is a loop:</p>
+<div class="eq"><span class="n">approximate phases</span> → map → atoms → model → <i>F</i><sub>calc</sub> with new phases → better map → …</div>
+<p>Each cycle refines the model by least squares against the observed amplitudes, and the agreement is tracked by the <b><i>R</i> factor</b> (about 0.03–0.06 for a good small-molecule structure). Difference maps, with coefficients (|<i>F</i><sub>obs</sub>| − |<i>F</i><sub>calc</sub>|) and the <i>model</i> phases, show what is missing or wrong, such as hydrogen atoms or a disordered solvent. Because the phases come from the model, every map should be viewed with the model-bias lesson in mind.</p>
+<div class="callout"><b class="t">A one-line summary for your notes</b>We measure how strong each wave is, never when it starts; we get the "when" back by using what we know about crystals: they are made of atoms, the density is never negative, and sometimes a few atoms are heavy.</div>
+<p>Finish with the final test below: eight mixed questions.</p>`,art);
+},
+quiz:[
+ {t:'Which statement best describes the phase problem?',a:'The detector records intensities, |<i>F</i>|², but the phases needed to turn amplitudes into an electron-density map are lost.',w:['The detector records phases but not intensities.','The crystal changes the phases during the experiment.','The phases can be measured but only for heavy atoms.'],why:'Lesson 1: the amplitude survives (as √<i>I</i>), the phase does not.'},
+ {t:'You are given a small organic molecule with no heavy atom and data to atomic resolution. Which approach is most likely to succeed on its own?',a:'Direct methods or a dual-space method such as charge flipping.',w:['Molecular replacement.','Multiple isomorphous replacement.','Measuring the phases directly.'],why:'With atomic resolution, positivity and atomicity are strong constraints. Heavy-atom soaking is for macromolecules; molecular replacement needs a related model.'},
+ {t:'A crystal of a platinum complex gives a Patterson map dominated by a few strong peaks. What do you do with them?',a:'Work out the platinum position from the vectors, calculate its phases, and use them to start a Fourier map for the rest.',w:['Read the strong peaks as the positions of the lightest atoms.','Discard them because they are noise.','Subtract the origin peak and stop.'],why:'Lesson 5: the heavy-atom method.'},
+ {t:'Two crystal structures differ only by a translation of the whole structure. What is true of their diffraction data?',a:'The intensities are identical; the phases differ by 2π<i>h</i>·(shift).',w:['Both the intensities and the phases are identical.','The intensities differ but the phases are identical.','Both are completely different.'],why:'Lesson 2. This is also why charge flipping can return a shifted copy of the structure.'},
+ {t:'Which of these is an <i>origin-independent</i> quantity that direct methods can estimate from the intensities?',a:'The triplet phase sum φ(<i>h</i>) + φ(<i>k</i>) − φ(<i>h</i>+<i>k</i>).',w:['The phase of a single reflection.','The phase of the strongest reflection.','Nothing is origin-independent.'],why:'The shifts in the three phases cancel (lesson 6).'},
+ {t:'You build a model from a map that was calculated with phases from a different, similar protein. Features you see in the map that match the old model should be treated as:',a:'Possibly real, but possibly model bias: check them with an omit map or refinement against the data.',w:['Certainly real, because the amplitudes are the new measured ones.','Certainly an error.','Irrelevant.'],why:'Lesson 4: phases dominate the appearance of a map.'},
+ {t:'In a Harker diagram with one heavy-atom derivative, why do you still get an ambiguity?',a:'Two circles intersect at two points, and both are consistent with the measured amplitudes.',w:['The intensities are measured with too much noise.','Heavy atoms scatter with the wrong phase.','The origin is not fixed.'],why:'Lesson 8: a second derivative, or anomalous data, adds the information that breaks the tie.'},
+ {t:'Which pair is correctly matched with the information that it uses?',a:'Charge flipping: observed amplitudes plus positivity/atomicity of the density.',w:['Patterson function: observed phases plus the space group.','Molecular replacement: observed amplitudes alone, with no model.','Direct methods: the heavy-atom positions only.'],why:'Each phasing method adds knowledge that the diffraction experiment does not provide: constraints, a heavy atom, or a related model.'}
+]});
+})();
+
+start();
+</script>
+</body>
+</html>
+
