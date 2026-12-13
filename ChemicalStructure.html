@@ -905,10 +905,12 @@
         <h4>Flipping and mirror images</h4>
         <p>Flip horizontally or vertically (toolbar buttons, <kbd>Shift H</kbd> / <kbd>Shift V</kbd>, or the command palette) mirrors the selection, or the whole drawing when nothing is selected, including arrows and text positions. On paper a mirror image with unchanged wedges would be the enantiomer. The flip therefore also swaps every wedge and hash bond at the flipped stereocentres, which amounts to turning the molecule over (a 180° rotation about the mirror line), so R/S descriptors and E/Z geometry stay exactly as they were. To make the enantiomer deliberately, use <b>Enantiomer</b> in the selection toolbar or the command palette. It inverts every wedged stereocentre in place without moving any atoms.</p>
         <h4>Clean up</h4>
-        <p>Clean up redraws the selected molecules, or everything when nothing is selected, with ideal bond lengths and angles. It keeps the molecule roughly where it was and in the same orientation. Rings always stay exact regular polygons, and bonds and angles are left ideal wherever there is room. Only when groups would overlap (for example the four aryl groups on a boron) are the rings turned about the atom they hang from to make space; bonds are stretched only as a last resort.</p>
+        <p>Clean up redraws the selected molecules, or everything when nothing is selected, with ideal bond lengths and angles. It keeps the molecule roughly where it was and in the same orientation. Rings always stay exact regular polygons, and bonds and angles are left ideal wherever there is room. Only when atoms would overlap does anything give, in this order: first the methyls on a branched saturated carbon (an isopropyl or tert-butyl group, or a CH(Me) in a chain) are splayed about that carbon, whose hidden H leaves room; then rings are turned about the atom they hang from (for example the four aryl groups on a boron), only as far as needed; chains are bent away from 120° and bonds stretched only as a last resort. Separate molecules (for example two independent molecules in a crystal) are set side by side before this, so they never push each other's angles out of shape.</p>
+        <p>A molecule that is already tidy (equal bonds, regular rings, other angles on 30° steps, nothing crossing or crowded) is left exactly as drawn unless the new layout is clearly better, so a carefully drawn macrocycle is not replaced. Clean also never changes E or Z: if the new layout would flip a double bond inside a ring, that molecule keeps its drawing and a message says so.</p>
         <p>Macrocycles that carry fused rings, such as calixarenes, cyclophanes and benzo-crown ethers, are not drawn as a regular polygon, which would distort the small rings. Each benzene (or other small ring) keeps its own shape and sits outside the macrocycle. The linking atoms (the CH<sub>2</sub> groups of a calixarene) take up the rest of the angle, and the ring is turned so that one of the small rings sits on an axis. Calix[4]arene therefore comes out in its usual drawing: four phenols at top, right, bottom and left, with the OH groups pointing inwards. Crown ethers and their aza and thia relatives (12-crown-4, 15-crown-5, 18-crown-6, diaza-18-crown-6, hexathia-18-crown-6 and larger: a ring repeating heteroatom, CH<sub>2</sub>, CH<sub>2</sub>) are drawn as catalogues draw them, not as a round polygon: each CH<sub>2</sub> keeps a 120° angle bent outwards and each heteroatom bends inwards, so 18-crown-6 gets its usual shape with flat CH<sub>2</sub>–CH<sub>2</sub> edges. The ring is turned with a heteroatom (an N, if there is one) at the left, and a substituent on a ring N points outwards. Other plain macrocycles are still drawn as regular polygons. A chain on a linking atom (the isobutyl groups of a C-isobutyl pyrogallol[4]arene, say) is flipped to the other side or swung up to 30° about its attachment if it would otherwise run into the OH groups of the neighbouring rings, so a calixarene read from a crystal structure keeps this flat picture instead of falling back to a perspective view.</p>
         <p>Polycyclic molecules such as steroids, terpenoids and polyaromatics are drawn with every ring a regular polygon and turned so the ring system runs across the page, the way steroids are usually drawn. Where two rings share three or more atoms (a bridged system such as bicyclo[3.3.1]nonane or a morphinan), the ring with fewer heteroatoms is drawn as the regular core, and the other goes on the far side of the two bridgehead atoms, with the bridge inside it. Crowded open-chain parts, such as the aryl groups of tetraphenylethylene or a hexaarylbutadiene, are spread apart so that separate rings never touch and look fused; ring shapes and bond lengths are kept.</p>
         <p>Barrel- and belt-shaped molecules such as cucurbiturils cannot be drawn from any one viewpoint without the front hiding the back. They are drawn as the belt itself laid flat, as a ring. For a cucurbit[n]uril, each glycoluril is drawn face-on as two fused five-membered rings, with the carbonyls of one portal pointing outwards and those of the other portal pointing into the cavity, and pairs of CH<sub>2</sub> bridges between neighbouring units. No bonds cross. Cucurbit[5]–[8] and [10]uril are recognised by name, and CB[6] and CB[7] are in the Ligands templates.</p>
+        <p>Cages and other systems that cannot be drawn flat without atoms landing on top of each other or bonds crossing (triptycene, a metal held in several chelate rings, as in a metalloporphyrin) are drawn as a view of the molecule in 3D: the file's own coordinates, or a model built for the purpose, seen from the direction that keeps atoms furthest apart. Groups hanging off such a core by one bond, such as the phenyls of tetraphenylporphyrin, would come out squashed in that view because they are twisted out of its plane, so each organic group that contains a ring (not a metal cluster, nor a cage of its own) is redrawn flat with regular rings and attached along its bond, on the side it was seen on, as long as that does not bring it closer to the rest of the molecule.</p>
         <h4>Copy, paste and duplicate</h4>
         <p><kbd>Ctrl C</kbd> copies the selection inside the app and also puts its SMILES on the system clipboard. <kbd>Ctrl V</kbd> pastes it back, or, if the clipboard holds SMILES or Molfile text from elsewhere, imports that structure. <kbd>Ctrl D</kbd> duplicates the selection.</p>
         <h4>Editing labels</h4>
@@ -2714,14 +2716,40 @@ function layout(mol, fixed, xyz, lopts){
       boxes.push({ members:members, minX:minX, maxX:maxX, minY:minY, maxY:maxY });
     }
   });
-  relieveClashes(mol, L, pos, fixed);
+  /* flips first, then the gentle relaxation; swinging chains about their attachment atom (which
+     bends that atom's angle away from 120°) only if atoms still overlap after that. Swinging first
+     gave N,N'-diaryl diamines NH angles anywhere from 115° to 179° for clashes the relaxation
+     clears with every angle kept (structure5_a.res) */
+  /* separate molecules are set side by side BEFORE the clash and crowding steps (each was drawn at
+     the origin, so those steps saw the molecules of a salt or a Z' = 2 crystal on top of each other
+     and bent each to dodge the other), and packed again afterwards, as the steps can change sizes */
+  function pack(){
+    var xCursor = 0;
+    boxes.forEach(function(b){
+      var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      b.members.forEach(function(m){ minX = Math.min(minX, pos[m].x); maxX = Math.max(maxX, pos[m].x); minY = Math.min(minY, pos[m].y); maxY = Math.max(maxY, pos[m].y); });
+      var dx = xCursor - minX, dy = -(minY + maxY)/2;
+      b.members.forEach(function(m){ pos[m].x += dx; pos[m].y += dy; });
+      xCursor += (maxX - minX) + 1.8;
+    });
+  }
+  pack();
+  var start = pos.map(function(q){ return { x:q.x, y:q.y }; });
+  relieveClashes(mol, L, pos, fixed, true);
   relaxCrowding(mol, L, pos, fixed, rings);
-  var xCursor = 0;
-  boxes.forEach(function(b){
-    var dx = xCursor - b.minX, dy = -(b.minY + b.maxY)/2;
-    b.members.forEach(function(m){ pos[m].x += dx; pos[m].y += dy; });
-    xCursor += (b.maxX - b.minX) + 1.8;
-  });
+  /* Still an overlap: try the chain swing on top of that, and also from the untouched layout with the swing
+     first (the order used before 2026-12-07; VIXVOP10 needs it). Keep whichever leaves the widest gap. */
+  var w0 = worstContact(mol, pos);
+  if (w0 < 0.6){
+    var cands = [pos.map(function(q){ return { x:q.x, y:q.y }; }), start];
+    cands.forEach(function(P){
+      relieveClashes(mol, L, P, fixed);
+      relaxCrowding(mol, L, P, fixed, rings);
+      var w = worstContact(mol, P);
+      if (w > w0 + 1e-6){ w0 = w; P.forEach(function(q, i){ pos[i] = { x:q.x, y:q.y }; }); }
+    });
+  }
+  pack();
   return pos;
 }
 
@@ -2747,11 +2775,69 @@ function relaxCrowding(mol, L, pos, fixed, rings){
     }
     return { s:s, worst:worst };
   }
-  /* First choice: turn each ring (with what hangs on it) about its attachment atom. Bonds and
-     the angles at the hub stay exactly as drawn; only the ring's own exocyclic angles change. */
-  (function twistRings(){
-    var inRing = {};
-    rings.forEach(function(r){ r.atoms.forEach(function(a){ inRing[a] = true; }); });
+  var twisted = false;
+  var inRing = {};
+  rings.forEach(function(r){ r.atoms.forEach(function(a){ inRing[a] = true; }); });
+  /* Turn each move's side about its pivot to clear overlaps. The sweep minimises a soft penalty (every contact
+     under 1.2), which turns further than an overlap needs, so each side is then turned back towards where it
+     was while no contact drops below `cap` (or below what the sweep reached, if that is less). */
+  function turn(moves, cap){
+    if (!moves.length || crowd(pos).worst >= 0.8) return;   /* only genuine overlaps: groups that are merely close stay put */
+    var best = crowd(pos).s;
+    for (var sweep = 0; sweep < 4 && best > 1e-9; sweep++){
+      var any = false;
+      moves.forEach(function(mv){
+        var px = pos[mv.pivot].x, py = pos[mv.pivot].y;
+        var orig = mv.side.map(function(i){ return { x:pos[i].x, y:pos[i].y }; });
+        var bestD = 0, bestS = best;
+        for (var deg = -45; deg <= 45; deg += 3){
+          if (!deg || Math.abs((mv.tot || 0) + deg) > mv.max) continue;
+          var c = Math.cos(deg*Math.PI/180), s = Math.sin(deg*Math.PI/180);
+          mv.side.forEach(function(i, k){ var dx = orig[k].x - px, dy = orig[k].y - py; pos[i] = { x:px + dx*c - dy*s, y:py + dx*s + dy*c }; });
+          var sc = crowd(pos).s + 1e-4*Math.abs(deg);
+          if (sc < bestS - 1e-9){ bestS = sc; bestD = deg; }
+        }
+        var cc = Math.cos(bestD*Math.PI/180), ss = Math.sin(bestD*Math.PI/180);
+        mv.side.forEach(function(i, k){ var dx = orig[k].x - px, dy = orig[k].y - py; pos[i] = { x:px + dx*cc - dy*ss, y:py + dx*ss + dy*cc }; });
+        if (bestD){ best = crowd(pos).s; any = true; mv.tot = (mv.tot || 0) + bestD; }
+      });
+      if (!any) break;
+    }
+    var floor = Math.min(cap, crowd(pos).worst);
+    if (moves.some(function(mv){ return mv.tot; })) twisted = true;
+    for (var pass = 0; pass < 60; pass++){
+      var moved = false;
+      moves.forEach(function(mv){
+        if (!mv.tot) return;
+        var step = mv.tot > 0 ? -Math.min(3, mv.tot) : Math.min(3, -mv.tot);
+        var px = pos[mv.pivot].x, py = pos[mv.pivot].y;
+        var orig = mv.side.map(function(i){ return { x:pos[i].x, y:pos[i].y }; });
+        var c = Math.cos(step*Math.PI/180), s = Math.sin(step*Math.PI/180);
+        mv.side.forEach(function(i, k){ var dx = orig[k].x - px, dy = orig[k].y - py; pos[i] = { x:px + dx*c - dy*s, y:py + dx*s + dy*c }; });
+        if (crowd(pos).worst >= floor - 1e-9){ mv.tot += step; moved = true; }
+        else mv.side.forEach(function(i, k){ pos[i] = orig[k]; });
+      });
+      if (!moved) break;
+    }
+  }
+  /* First choice: splay the methyls (end atoms) on a saturated, branched, non-ring carbon about that carbon.
+     Its hidden H leaves room, so a splayed methyl reads naturally, whereas a tilted ring or a bent NH does not.
+     With every angle at 120 all atoms sit on a honeycomb, and in crowded molecules two of them land on the same
+     point whatever the conformation (structure5_a.res: 2,6-diisopropylphenyl-NH-CH(Me), user: "be creative"). */
+  turn((function(){
+    var fans = [];
+    for (var u = 0; u < N; u++){
+      if (inRing[u] || L[u].length < 3 || mol.atoms[u].el !== "C" || (fixed && fixed[u])) continue;
+      if (L[u].some(function(e){ return (mol.bonds[e.bond].order || 1) !== 1; })) continue;
+      var ends = L[u].filter(function(e){ return L[e.atom].length === 1 && !(fixed && fixed[e.atom]); }).map(function(e){ return e.atom; });
+      if (!ends.length || ends.length === L[u].length) continue;
+      fans.push({ pivot:u, side:ends, max:42 });
+    }
+    return fans;
+  })(), 0.9);
+  /* Next: turn each ring (with what hangs on it) about its attachment atom. Bonds and the angles at the hub
+     stay exactly as drawn; only the ring's own exocyclic angles change. */
+  turn((function(){
     var moves = [];
     mol.bonds.forEach(function(bd){
       [[bd.a, bd.b], [bd.b, bd.a]].forEach(function(pr){
@@ -2769,33 +2855,14 @@ function relaxCrowding(mol, L, pos, fixed, rings){
         }
         if (closed || side.length < 2 || side.length > N/2) return;
         if (fixed && (fixed[b] || side.some(function(x){ return fixed[x]; }))) return;
-        moves.push({ pivot:b, side:side });
+        moves.push({ pivot:b, side:side, max:180 });
       });
     });
-    if (!moves.length || crowd(pos).worst >= 0.8) return;   /* only genuine overlaps: rings that are merely close stay square to the axes */
-    var best = crowd(pos).s;
-    for (var sweep = 0; sweep < 4 && best > 1e-9; sweep++){
-      var any = false;
-      moves.forEach(function(mv){
-        var px = pos[mv.pivot].x, py = pos[mv.pivot].y;
-        var orig = mv.side.map(function(i){ return { x:pos[i].x, y:pos[i].y }; });
-        var bestD = 0, bestS = best;
-        for (var deg = -45; deg <= 45; deg += 3){
-          if (!deg) continue;
-          var c = Math.cos(deg*Math.PI/180), s = Math.sin(deg*Math.PI/180);
-          mv.side.forEach(function(i, k){ var dx = orig[k].x - px, dy = orig[k].y - py; pos[i] = { x:px + dx*c - dy*s, y:py + dx*s + dy*c }; });
-          var sc = crowd(pos).s + 1e-4*Math.abs(deg);
-          if (sc < bestS - 1e-9){ bestS = sc; bestD = deg; }
-        }
-        var cc = Math.cos(bestD*Math.PI/180), ss = Math.sin(bestD*Math.PI/180);
-        mv.side.forEach(function(i, k){ var dx = orig[k].x - px, dy = orig[k].y - py; pos[i] = { x:px + dx*cc - dy*ss, y:py + dx*ss + dy*cc }; });
-        if (bestD){ best = crowd(pos).s; any = true; }
-      });
-      if (!any) break;
-    }
-  })();
+    return moves;
+  })(), 0.9);
   var c0 = crowd(pos);
   if (c0.worst > 1.05) return;
+  if (twisted && c0.worst >= 0.8 - 1e-9) return;   /* groups were turned just enough: springs would bend every angle to widen a gap that is not an overlap */
   /* rigid pairs: all atom pairs within one ring system keep their distance */
   var rigid = [], rkey = {};
   var sys = [], sysOf = new Array(N);
@@ -2883,7 +2950,17 @@ function relaxCrowding(mol, L, pos, fixed, rings){
   });
   if (okBonds && c1.worst > c0.worst + 0.1 && c1.s < c0.s) for (var z = 0; z < N; z++){ pos[z].x = P[z].x; pos[z].y = P[z].y; }
 }
-function relieveClashes(mol, L, pos, fixed){
+function worstContact(mol, pos){
+  var N = pos.length, bonded = {}, w = 9;
+  mol.bonds.forEach(function(b){ bonded[b.a*N + b.b] = bonded[b.b*N + b.a] = true; });
+  for (var i = 0; i < N; i++) for (var j = i + 1; j < N; j++){
+    if (bonded[i*N + j]) continue;
+    var d = Math.hypot(pos[i].x - pos[j].x, pos[i].y - pos[j].y);
+    if (d < w) w = d;
+  }
+  return w;
+}
+function relieveClashes(mol, L, pos, fixed, flipsOnly){
   var N = pos.length;
   if (N < 4) return;
   var isBridge = bridgeFlags(mol, L);
@@ -2935,6 +3012,7 @@ function relieveClashes(mol, L, pos, fixed){
      neighbouring rings): swing the chain about its attachment atom, up to 30 degrees each way,
      while its first bond keeps a respectable angle (>= 85 degrees) to the attachment atom's
      other bonds. Only reached when clashes remain, and only accepted if the clashes get fewer. */
+  if (flipsOnly) return;
   var swing = [-8, 8, -16, 16, -24, 24, -30, 30];
   for (var it2 = 0; it2 < 4 && base > 1e-9; it2++){
     var improved2 = false;
@@ -6918,6 +6996,84 @@ function cucurbiturilLayout(mol){
   var ok = mol.bonds.every(function(b){ var d = Math.hypot(pos[b.a].x - pos[b.b].x, pos[b.a].y - pos[b.b].y); return d > 0.35 && d < 2.2; });
   return ok && !bondCrossings(mol, pos) ? pos : null;
 }
+/* A projection shows every group as seen from one direction, so a phenyl twisted out of the plane
+   of a porphyrin (or a cage) comes out as a squashed hexagon. Each pendant group that contains a
+   ring (everything beyond one non-ring bond, up to half the molecule) is laid out flat on its own
+   and attached along that bond, keeping the side it was drawn on; it is kept only if it does not
+   end up closer to the rest of the molecule than 0.8 bond (or than it was before). */
+function flattenPendants(mol, pos){
+  var N = mol.atoms.length;
+  if (N < 8) return pos;
+  var L = mol.atoms.map(function(){ return []; });
+  mol.bonds.forEach(function(b){ L[b.a].push(b.b); L[b.b].push(b.a); });
+  var inRing = mol.atoms.map(function(a, i){ return !!(mol.atomRings && mol.atomRings[i] && mol.atomRings[i].length); });
+  function sideOf(root, block){
+    var seen = {}, list = [root], st = [root];
+    seen[root] = true; seen[block] = true;
+    while (st.length){ var u = st.pop(); L[u].forEach(function(v){ if (!seen[v]){ seen[v] = true; list.push(v); st.push(v); } }); }
+    return list;
+  }
+  var cands = [];
+  mol.bonds.forEach(function(b){
+    if (b.ring) return;
+    [[b.a, b.b], [b.b, b.a]].forEach(function(e){
+      var side = sideOf(e[1], e[0]);
+      if (side.indexOf(e[0]) >= 0 || side.length * 2 > N || !side.some(function(i){ return inRing[i]; })) return;
+      cands.push({ anchor:e[0], root:e[1], side:side });
+    });
+  });
+  if (!cands.length) return pos;
+  cands.sort(function(p, q){ return q.side.length - p.side.length; });
+  var taken = {}, groups = [];
+  cands.forEach(function(c){ if (!c.side.some(function(i){ return taken[i]; })){ c.side.forEach(function(i){ taken[i] = true; }); groups.push(c); } });
+  /* scale: the median bond length of the part that stays as projected */
+  var core = mol.bonds.filter(function(b){ return !taken[b.a] && !taken[b.b]; }).map(function(b){ return Math.hypot(pos[b.a].x - pos[b.b].x, pos[b.a].y - pos[b.b].y); }).sort(function(x, y){ return x - y; });
+  var s = core.length ? core[core.length >> 1] : 1;
+  var out = pos.map(function(q){ return { x:q.x, y:q.y }; });
+  groups.forEach(function(g){
+    var F = C.newMol(), map = {};
+    var atomsF = [g.anchor].concat(g.side);
+    atomsF.forEach(function(i, k){ var a = mol.atoms[i]; map[i] = k; C.addAtom(F, a.el, { charge:a.charge, hFixed:a.hFixed }); });
+    mol.bonds.forEach(function(b){ if (map[b.a] !== undefined && map[b.b] !== undefined) C.addBond(F, map[b.a], map[b.b], b.order); });
+    /* only plain organic groups: a metal cluster or a cage of its own cannot be drawn flat */
+    if (g.side.some(function(i){ return !!C.METALS[mol.atoms[i].el]; })) return;
+    var lp;
+    try { lp = C.layout(F); } catch(e){ return; }
+    if (minNonBonded(F, lp) < 0.7 || bondCrossings(F, lp)) return;
+    var A = out[g.anchor], R = out[g.root];
+    var tx = R.x - A.x, ty = R.y - A.y, tl = Math.hypot(tx, ty);
+    if (tl < 1e-6) return;
+    tx /= tl; ty /= tl;
+    var la = lp[0], lr = lp[map[g.root]];
+    var ux = lr.x - la.x, uy = lr.y - la.y, ul = Math.hypot(ux, uy) || 1;
+    ux /= ul; uy /= ul;
+    var rest = [];
+    for (var z = 0; z < N; z++) if (g.side.indexOf(z) < 0) rest.push(z);
+    function clearance(P){
+      var m = 9;
+      g.side.forEach(function(i, k){ rest.forEach(function(j){ if (j === g.anchor && i === g.root) return; m = Math.min(m, Math.hypot(P[k].x - out[j].x, P[k].y - out[j].y)); }); });
+      return m;
+    }
+    var before = clearance(g.side.map(function(i){ return out[i]; }));
+    var best = null;
+    [1, -1].forEach(function(mir){
+      /* local frame of the layout: along the anchor-root bond and across it (mirrored or not) */
+      var P = g.side.map(function(i){
+        var q = lp[map[i]], dx = q.x - la.x, dy = q.y - la.y;
+        var al = dx*ux + dy*uy, ac = mir*(-dx*uy + dy*ux);
+        return { x: A.x + s*(al*tx - ac*ty), y: A.y + s*(al*ty + ac*tx) };
+      });
+      var dev = 0;
+      g.side.forEach(function(i, k){ dev += Math.pow(P[k].x - out[i].x, 2) + Math.pow(P[k].y - out[i].y, 2); });
+      var cl = clearance(P);
+      var sc = Math.min(cl, 0.8*s)*100 - dev;
+      if (!best || sc > best.sc) best = { sc:sc, P:P, cl:cl };
+    });
+    if (best && best.cl >= Math.min(0.8*s, before - 1e-6)) g.side.forEach(function(i, k){ out[i] = best.P[k]; });
+  });
+  return out;
+}
+C._flattenPendants = flattenPendants;
 function layoutBest(mol, xyz){
   var cb = null;
   try { C.perceive(mol); cb = cucurbiturilLayout(mol); } catch(e){ cb = null; }
@@ -6953,10 +7109,12 @@ function layoutBest(mol, xyz){
       if (P3.length !== mol.atoms.length || P3.some(function(q){ return !q; })) return p;
     }
     var pr = projectLayout(mol, P3);
-    return layoutQuality(mol, pr.pos).s > q0.s ? pr.pos : p;
+    var pp = flattenPendants(mol, pr.pos);
+    return layoutQuality(mol, pp).s > q0.s ? pp : p;
   } catch(e){ return p; }
 }
 C.layoutBest = layoutBest;
+C.layoutQuality = layoutQuality;
 C._projectLayout = projectLayout;
 C.embed3D = embed3D;
 C.writePDB = writePDB;
@@ -11054,10 +11212,49 @@ function reflectAcross(ids, p, q){
     a.x = 2*fx - a.x; a.y = 2*fy - a.y;
   });
 }
+/* Is a drawing already tidy? Bonds within 5% of one length, small rings regular, every other angle on a
+   30-degree step, nothing crossing and nothing stacked. Clean then keeps it unless the new layout is clearly
+   better: the engine cannot yet draw every macrocycle well (a [3+3] Schiff-base macrocycle drawn by hand was
+   replaced by a squashed 3D projection, user: "completely unacceptable"). */
+function tidyLayout(mol, p){
+  try {
+    Chem.perceive(mol);
+    var B = mol.bonds, N = mol.atoms.length;
+    if (!B.length) return false;
+    var len = B.map(function(b){ return Math.hypot(p[b.a].x - p[b.b].x, p[b.a].y - p[b.b].y); });
+    var mean = len.reduce(function(s, x){ return s + x; }, 0)/len.length;
+    if (len.some(function(x){ return Math.abs(x/mean - 1) > 0.05; })) return false;
+    var ringAng = {}, inSmall = {};
+    (mol.rings || []).forEach(function(r){
+      var n = r.atoms.length;
+      if (n > 8) return;
+      r.atoms.forEach(function(a, k){
+        var u = r.atoms[(k + n - 1) % n], v = r.atoms[(k + 1) % n];
+        ringAng[u + "," + a + "," + v] = ringAng[v + "," + a + "," + u] = 180 - 360/n;
+        inSmall[a] = true;
+      });
+    });
+    for (var i = 0; i < N; i++){
+      var nb = mol.L[i].map(function(e){ return e.atom; });
+      if (nb.length < 2) continue;
+      var ang = nb.map(function(j){ return { j:j, t:Math.atan2(p[j].y - p[i].y, p[j].x - p[i].x)*180/Math.PI }; });
+      ang.sort(function(x, y){ return x.t - y.t; });
+      for (var k = 0; k < ang.length; k++){
+        var u = ang[k], v = ang[(k + 1) % ang.length];
+        var gap = v.t - u.t; if (gap <= 0) gap += 360;
+        var want = ringAng[u.j + "," + i + "," + v.j];
+        if (want !== undefined){ if (Math.abs(Math.min(gap, 360 - gap) - want) > 5) return false; }
+        else if (!inSmall[i]){ var off = gap % 30; if (Math.min(off, 30 - off) > 5 || gap < 55) return false; }
+      }
+    }
+    var q = Chem.layoutQuality(mol, p);
+    return q.crossings === 0 && q.s >= 0.75;
+  } catch(e){ return false; }
+}
 function cleanUp(){
   var sel = selectedAtomsList();
   var seeds = sel.length ? sel : atoms;
-  var done = {}, comps = [];
+  var done = {}, comps = [], kept = 0, keptEZ = 0;
   seeds.forEach(function(a){ if (done[a.id]) return; var c = connectedComponent(a.id); c.forEach(function(id){ done[id] = true; }); comps.push(c); });
   comps.forEach(function(ids){
     if (ids.length < 2) return;
@@ -11072,6 +11269,11 @@ function cleanUp(){
       pos = handCoords(cm.mol) || Chem.layoutBest(cm.mol, full ? xyz : null);
     } catch(e){ return; }
     var Q = ids.map(function(id){ var a = findAtom(id); return { x:a.x, y:a.y }; });
+    var cur = [];
+    ids.forEach(function(id, i){ cur[cm.map[id]] = { x:Q[i].x/BOND_LEN, y:Q[i].y/BOND_LEN }; });
+    if (tidyLayout(cm.mol, cur)){
+      try { if (Chem.layoutQuality(cm.mol, pos).s < Chem.layoutQuality(cm.mol, cur).s + 0.05){ kept++; return; } } catch(e){ kept++; return; }
+    }
     var P = ids.map(function(id){ var p = pos[cm.map[id]]; return { x:p.x*BOND_LEN, y:p.y*BOND_LEN }; });
     var hasWedge = bonds.some(function(b){ return (b.stereo === "wedge" || b.stereo === "hash") && cm.map[b.a1] !== undefined; });
     var qc = selectionCentroid(Q), best = null;
@@ -11103,6 +11305,13 @@ function cleanUp(){
         if (side) reflectAcross(side.filter(function(id){ return id !== b.a2; }), findAtom(b.a1), findAtom(b.a2));
       }
     });
+    /* a double bond in a ring cannot be flipped back: rather than change E/Z, keep this molecule as drawn */
+    var after2 = stereoOf(ids);
+    if (Object.keys(before.d).some(function(bid){ return after2.d[bid] !== before.d[bid]; })){
+      ids.forEach(function(id, i){ var a = findAtom(id); a.x = Q[i].x; a.y = Q[i].y; });
+      keptEZ++;
+      return;
+    }
     Object.keys(before.c).forEach(function(aid){
       if (after.c[aid] && after.c[aid] !== before.c[aid]){
         bondsAt(aid).forEach(function(b){ if (b.a1 === aid && (b.stereo === "wedge" || b.stereo === "hash")) b.stereo = b.stereo === "wedge" ? "hash" : "wedge"; });
@@ -11110,7 +11319,10 @@ function cleanUp(){
     });
   });
   commit();
-  toast(comps.length ? "Layout cleaned up" : "Nothing to clean up");
+  var real = comps.filter(function(c){ return c.length >= 2; }).length;
+  toast(!real ? "Nothing to clean up"
+    : keptEZ ? (keptEZ === real ? "Drawing kept: a new layout would change E/Z of a ring double bond" : "Layout cleaned up; " + keptEZ + " kept as drawn (a new layout would change E/Z)")
+    : kept === real ? "Already tidy: drawing kept as it is" : kept ? "Layout cleaned up (" + kept + " already tidy, kept as drawn)" : "Layout cleaned up");
 }
 function expandAbbrev(a){
   var smi = Chem.ABBREV[a.el];
