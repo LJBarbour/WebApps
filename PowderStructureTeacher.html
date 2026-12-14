@@ -261,7 +261,7 @@ canvas.cv{display:block;width:100%;border:1px solid var(--card-line);border-radi
 <header class="bar">
   <button class="menu-btn" id="menuBtn" aria-label="Chapters" title="Chapters">☰</button>
   <span class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="3" opacity=".55"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="9.2" opacity=".55"/><g fill="currentColor" stroke="none"><circle cx="12" cy="12" r="1.3"/></g></svg></span>
-  <h1>Powder structure course<span class="ver" title="Date and time of the last update of this file">(09:23, 14/12/2026)</span></h1>
+  <h1>Powder structure course<span class="ver" title="Date and time of the last update of this file">(17:34, 14/12/2026)</span></h1>
   <span class="sub">From a one-dimensional pattern to a three-dimensional structure</span>
   <span class="hspacer"></span>
   <label class="hsel">Sample <select id="caseSel" title="The case file used by every chapter"></select></label>
@@ -3067,14 +3067,21 @@ class PatternView {
     this.d = null; this.x0 = null; this.x1 = null; this.fullRange = null;
     this.hover = null;
     observeResize(cv, () => this.draw());
-    cv.addEventListener('wheel', e => { e.preventDefault(); this.zoomAt(e, e.deltaY > 0 ? 1.25 : 0.8); }, { passive: false });
+    /* left-drag pans, right-drag zooms about the press point (up = in); the wheel is left to scroll the page */
     let drag = null;
-    cv.addEventListener('pointerdown', e => { drag = { x: e.clientX, x0: this.x0, x1: this.x1 }; cv.setPointerCapture(e.pointerId); });
+    cv.addEventListener('contextmenu', e => e.preventDefault());
+    cv.addEventListener('pointerdown', e => {
+      if (e.button !== 0 && e.button !== 2) return;
+      drag = { x: e.clientX, x0: this.x0, x1: this.x1, zoom: e.button === 2, px: e.clientX, y: e.clientY };
+      cv.setPointerCapture(e.pointerId);
+    });
     cv.addEventListener('pointermove', e => {
-      if (drag && this.map) { const dx = (e.clientX - drag.x) / (this.map.R - this.map.L) * (drag.x1 - drag.x0); this.setRange(drag.x0 - dx, drag.x1 - dx); }
+      if (drag && drag.zoom) { this.zoomAt({ clientX: drag.px }, Math.exp((e.clientY - drag.y) * 0.006)); drag.y = e.clientY; }
+      else if (drag && this.map) { const dx = (e.clientX - drag.x) / (this.map.R - this.map.L) * (drag.x1 - drag.x0); this.setRange(drag.x0 - dx, drag.x1 - dx); }
       else this.onHover(e);
     });
     cv.addEventListener('pointerup', () => { drag = null; });
+    cv.addEventListener('pointercancel', () => { drag = null; });
     cv.addEventListener('pointerleave', () => { this.hover = null; hideTip(); this.draw(); });
     cv.addEventListener('dblclick', () => { this.x0 = this.fullRange[0]; this.x1 = this.fullRange[1]; this.draw(); });
   }
@@ -3643,7 +3650,7 @@ chapter({
     const stChk = mkCheck({ label: 'Rachinger Kα₂ strip (view only)', value: false, onChange: v => { strip = v; redraw(); } });
     root.append(mkLab({
       tag: 'Lab 2', title: 'Design your experiment – ' + cs.name,
-      main: [h('div', { class: 'legend' }, h('span', null, h('i', { class: 'dot', style: 'background:var(--obs)' }), 'simulated data'), h('span', null, h('i', { style: 'background:var(--tick)' }), 'true reflection positions')), cv, h('div', { class: 'cap' }, 'Wheel: zoom · drag: pan · double-click: reset. These settings are shared by every later chapter for this sample.'), statsDiv, h('div', { class: 'cap' }, 'Lorentz-polarisation factor for this radiation, relative to its value at 30° (it rises steeply towards low angle, so low-angle peaks are boosted; the vertical axis is clipped):'), lpDiv],
+      main: [h('div', { class: 'legend' }, h('span', null, h('i', { class: 'dot', style: 'background:var(--obs)' }), 'simulated data'), h('span', null, h('i', { style: 'background:var(--tick)' }), 'true reflection positions')), cv, h('div', { class: 'cap' }, 'Right-drag: zoom · drag: pan · double-click: reset. These settings are shared by every later chapter for this sample.'), statsDiv, h('div', { class: 'cap' }, 'Lorentz-polarisation factor for this radiation, relative to its value at 30° (it rises steeply towards low angle, so low-angle peaks are boosted; the vertical axis is clipped):'), lpDiv],
       ctrl: [mkHead('Instrument'), radSel, resSel, cntSl, noiseChk, mkHead('Calibration'), zeroSl, shiftSl, mkHead('Sample'), poSl, h('div', { class: 'cg' }, h('label', null, h('span', null, 'Preferred-orientation axis (hkl)')), axisIn), sizeSl, strSl, impSl, bkgSl, mkHead('Display'), sqChk, bkChk, stChk, h('div', { class: 'btnrow' }, mkBtn('Reset to defaults', () => { resetSettings(); resetWork(); rerender(); }))]
     }));
     redraw();
@@ -5673,7 +5680,7 @@ const GUIDE_HTML = `
 <p>Results carry forward: the cell you adopt in <i>Indexing</i>, the space group from <i>Space group</i>, and the profile you fit in <i>Le Bail</i> become the starting point of later chapters. If you skip ahead, the answer-key values are used instead and the chapter says so. The settings of Lab 2 (radiation, counts, zero point, displacement, texture, size, strain, impurity) are kept per sample until you press <i>Reset to defaults</i> or reload the page.</p>
 <h4>Labs</h4>
 <ul>
-<li>Pattern viewers: mouse wheel zooms, drag pans, double-click resets, hover shows 2θ, d-spacing and counts. The “√ intensity scale” switch reveals weak peaks.</li>
+<li>Pattern viewers: right-drag up or down zooms in or out about the point you pressed, left-drag pans, double-click resets, and the mouse wheel is left to scroll the page; hover shows 2θ, d-spacing and counts. The “√ intensity scale” switch reveals weak peaks.</li>
 <li>Sliders show their value in the chip on the right; switches are on when blue. Long calculations (Le Bail, annealing, charge flipping, Rietveld) run in steps and show a progress bar.</li>
 <li>Labs 2B and 2C are self-contained: the March–Dollase lab shows the correction factors for the current sample without changing its pattern, and the peak-shift lab compares zero point, displacement, transparency and cell errors on their own.</li>
 </ul>
