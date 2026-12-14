@@ -204,7 +204,7 @@ input[type=range]:disabled:hover::-webkit-slider-thumb{transform:none}
 
 <header class="bar">
   <span class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="1.5"/><path d="M12 3.5v17M3.5 12h17" opacity=".45"/><g fill="currentColor" stroke="none"><path d="M6 6h4L6 8z"/><path d="M18 6v4L16 6z"/><path d="M18 18h-4l4-2z"/><path d="M6 18v-4l2 4z"/></g></svg></span>
-  <h1>Plane Groups<span class="ver" title="Date and time of the last update of this file">(15:14, 14/12/2026)</span></h1>
+  <h1>Plane Groups<span class="ver" title="Date and time of the last update of this file">(17:30, 14/12/2026)</span></h1>
   <span class="sub">The 17 two-dimensional space groups</span>
   <span class="sp"></span>
   <div class="theme-toggle" id="themeToggle" role="group" aria-label="Colour scheme">
@@ -263,7 +263,7 @@ input[type=range]:disabled:hover::-webkit-slider-thumb{transform:none}
       </div>
     </div>
     <div class="canvas-wrap" id="canvasWrap">
-      <canvas id="mainCanvas" title="Drag the motif (or click to place it) · wheel to zoom · Shift+drag to pan · R reset · + / − zoom"></canvas>
+      <canvas id="mainCanvas" title="Drag the motif (or click to place it) · right-drag to zoom · Shift+drag to pan · R reset · + / − zoom"></canvas>
       <div class="readout glass">
         <div class="stat"><span class="k">Group</span><span class="stat-val" id="statGroup">p1</span></div>
         <div class="stat"><span class="k">Position</span><span class="stat-val" id="statPos">—</span></div>
@@ -310,7 +310,7 @@ input[type=range]:disabled:hover::-webkit-slider-thumb{transform:none}
 
  <h4>Mouse and keys</h4>
  <ul>
-  <li>Drag the motif, or click anywhere to put it there. Wheel to zoom; Shift+drag (or the middle button) to pan.</li>
+  <li>Drag the motif, or click anywhere to put it there. Right-drag up or down to zoom in or out (about the point you pressed); Shift+drag (or the middle button) pans. The mouse wheel is left free to scroll the page.</li>
   <li><b>R</b> reset motif and view, <b>C</b> motif back to its start position only, <b>+</b> / <b>−</b> zoom, <b>Esc</b> closes this guide.</li>
  </ul>
 
@@ -1215,7 +1215,10 @@ function placeMotifAt(px, py) {
 
 canvas.addEventListener('pointerdown', e => {
   canvas.setPointerCapture(e.pointerId);
-  if (e.shiftKey || e.button === 1) {
+  if (e.button === 2) {
+    state.zooming = true; state.zoomY = e.clientY; state.zoomAX = e.offsetX; state.zoomAY = e.offsetY;   // right-drag zoom about the press point
+    canvas.style.cursor = 'ns-resize';
+  } else if (e.shiftKey || e.button === 1) {
     state.panning = true;
     state.panStartX = e.clientX - state.panX;
     state.panStartY = e.clientY - state.panY;
@@ -1228,8 +1231,13 @@ canvas.addEventListener('pointerdown', e => {
   }
 });
 
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+
 canvas.addEventListener('pointermove', e => {
-  if (state.panning) {
+  if (state.zooming) {
+    zoomAt(Math.exp(-(e.clientY - state.zoomY) * 0.006), state.zoomAX, state.zoomAY);   // up = in, down = out
+    state.zoomY = e.clientY;
+  } else if (state.panning) {
     state.panX = e.clientX - state.panStartX;
     state.panY = e.clientY - state.panStartY;
     render();
@@ -1241,14 +1249,9 @@ canvas.addEventListener('pointermove', e => {
   }
 });
 
-const endDrag = () => { state.dragging = false; state.panning = false; canvas.style.cursor = 'crosshair'; };
+const endDrag = () => { state.dragging = false; state.panning = false; state.zooming = false; canvas.style.cursor = 'crosshair'; };
 canvas.addEventListener('pointerup', endDrag);
 canvas.addEventListener('pointercancel', endDrag);
-
-canvas.addEventListener('wheel', e => {
-  e.preventDefault();
-  zoomAt(e.deltaY > 0 ? 0.92 : 1.08, e.offsetX, e.offsetY);
-}, { passive: false });
 
 function zoomAt(factor, mx, my) {
   const z = Math.max(0.4, Math.min(5, state.zoom * factor));
