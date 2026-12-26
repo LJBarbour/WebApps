@@ -2264,6 +2264,87 @@ function parseMolfile(text){
   return folded;
 }
 
+/* ---------------- which Kekule structure to show for fused rings ----------------
+   For structures the program draws itself (SMILES, names, 3D files), not ones drawn by hand:
+   among the Kekule forms of a fused aromatic system take the one in which most benzene (or
+   pyridine-type) rings can show three double bonds of their own inside them, outer rings first.
+   The same atoms keep a double bond, so only its position moves; nothing changes unless another
+   form is strictly better. pos (optional) settles ties between equivalent rings. */
+function tidyKekule(mol, pos){
+  perceive(mol);
+  var rings = mol.rings.filter(function(r){
+    return (r.atoms.length === 5 || r.atoms.length === 6) && r.bonds.every(function(k){ return mol.bonds[k].arom; });
+  });
+  var sys = rings.map(function(r, i){ return i; }), onBond = {}, near = rings.map(function(){ return {}; });
+  function find(i){ while (sys[i] !== i) i = sys[i] = sys[sys[i]]; return i; }
+  rings.forEach(function(r, i){ r.bonds.forEach(function(k){ (onBond[k] = onBond[k] || []).push(i); }); });
+  Object.keys(onBond).forEach(function(k){
+    onBond[k].forEach(function(i){ onBond[k].forEach(function(j){ if (i !== j){ near[i][j] = true; sys[find(i)] = find(j); } }); });
+  });
+  var groups = {};
+  rings.forEach(function(r, i){ (groups[find(i)] = groups[find(i)] || []).push(i); });
+  Object.keys(groups).forEach(function(g){
+    var list = groups[g];
+    var six = list.filter(function(i){ return rings[i].atoms.length === 6 && rings[i].atoms.every(function(a){ return /^(C|N)$/.test(mol.atoms[a].el); }); });
+    if (list.length < 2 || !six.length) return;
+    var at = {}, mid = { x:0, y:0 };
+    six.forEach(function(i){
+      var c = { x:0, y:0 };
+      if (pos) rings[i].atoms.forEach(function(a){ c.x += pos[a].x/6; c.y += pos[a].y/6; });
+      at[i] = c; mid.x += c.x/six.length; mid.y += c.y/six.length;
+    });
+    function far(i){ return Math.round(Math.hypot(at[i].x - mid.x, at[i].y - mid.y)*4); }
+    six.sort(function(p, q){
+      return Object.keys(near[p]).length - Object.keys(near[q]).length || far(q) - far(p) || Math.round((at[p].x - at[q].x)*4) || at[p].y - at[q].y;
+    });
+    var bonds = {};
+    list.forEach(function(i){ rings[i].bonds.forEach(function(k){ bonds[k] = true; }); });
+    var keys = Object.keys(bonds).map(Number), nb = {}, count = {};
+    keys.forEach(function(k){
+      var b = mol.bonds[k];
+      (nb[b.a] = nb[b.a] || []).push({ atom:b.b, bond:k }); (nb[b.b] = nb[b.b] || []).push({ atom:b.a, bond:k });
+      if (b.order === 2){ count[b.a] = (count[b.a] || 0) + 1; count[b.b] = (count[b.b] || 0) + 1; }
+    });
+    var need = Object.keys(count).map(Number);
+    if (need.some(function(a){ return count[a] !== 1; })) return;
+    /* "how good": the number of rings showing three, then which ones, outer first */
+    function score(dbl){
+      var taken = {}, n = 0, bits = "";
+      six.forEach(function(i){
+        var d = rings[i].bonds.filter(function(k){ return dbl[k]; });
+        var ok = d.length === 3 && !d.some(function(k){ return taken[k]; });
+        if (ok){ n++; d.forEach(function(k){ taken[k] = true; }); }
+        bits += ok ? "1" : "0";
+      });
+      return String(1000 + n) + bits;
+    }
+    var now = {};
+    keys.forEach(function(k){ if (mol.bonds[k].order === 2) now[k] = true; });
+    var best = now, bestScore = score(now), used = {}, pick = {}, budget = 20000;
+    (function match(){
+      if (budget-- <= 0) return;
+      var a = -1, opts = null;
+      for (var j = 0; j < need.length; j++){
+        if (used[need[j]]) continue;
+        var o = nb[need[j]].filter(function(e){ return count[e.atom] && !used[e.atom]; });
+        if (!opts || o.length < opts.length){ a = need[j]; opts = o; if (o.length < 2) break; }
+      }
+      if (a < 0){
+        var s = score(pick);
+        if (s > bestScore){ bestScore = s; best = {}; for (var k in pick) if (pick[k]) best[k] = true; }
+        return;
+      }
+      opts.forEach(function(e){
+        used[a] = used[e.atom] = true; pick[e.bond] = true;
+        match();
+        used[a] = used[e.atom] = false; pick[e.bond] = false;
+      });
+    })();
+    if (best !== now) keys.forEach(function(k){ mol.bonds[k].order = best[k] ? 2 : 1; });
+  });
+  return mol;
+}
+
 /* ---------------- 2D layout ---------------- */
 /* xyz (optional): 3D coordinates per atom, used to tell trans from cis ligands at a metal;
    lopts.noHub: lay metal centres out like any other atom */
@@ -3333,7 +3414,7 @@ return {
   ELEMENTS:ELEMENTS, Z:Z, METALS:METALS, isElement:isElement, valenceList:valenceList, implicitH:implicitH, maxValence:maxValence,
   newMol:newMol, addAtom:addAtom, addBond:addBond, neighbors:neighbors, cloneMol:cloneMol, foldHydrogens:foldHydrogens,
   parseSmiles:parseSmiles, toSmiles:toSmiles, canonicalSmiles:canonicalSmiles, perceive:perceive, findRings:findRings,
-  kekulize:kekulize, toMolfile:toMolfile, parseMolfile:parseMolfile, layout:layout, fromDrawing:fromDrawing,
+  kekulize:kekulize, tidyKekule:tidyKekule, toMolfile:toMolfile, parseMolfile:parseMolfile, layout:layout, fromDrawing:fromDrawing,
   parseLabel:parseLabel, ABBREV:ABBREV, formulaCounts:formulaCounts, componentsOf:componentsOf, canonicalRanks:canonicalRanks
 };
 })();
@@ -8879,6 +8960,71 @@ function findSmallRingCentroid(a1id, a2id){
   return null;
 }
 
+/* ---------------- double bonds shared by fused rings ----------------
+   A double bond on a fusion edge can have its inner line in either ring. It goes into a benzene (or
+   pyridine-type) ring that has its three double bonds, so that ring shows all three inside. Where two
+   such rings share the bond (naphthalene), the outer one takes it: fewest fused neighbours, then
+   farthest from the middle of the system, then leftmost, then topmost. Returns {bond id: ring
+   centre} for those bonds only; every other double bond is placed as before. Display only. */
+function fusedRingSides(ats, bds){
+  var at = {}, nb = {}, rings = [], seen = {}, onBond = {}, taken = {}, out = {};
+  ats.forEach(function(a){ if (!Chem.METALS[a.el]){ at[a.id] = a; nb[a.id] = []; } });
+  var list = bds.filter(function(b){ return !b.hbond && at[b.a1] && at[b.a2]; });
+  list.forEach(function(b){ nb[b.a1].push({ to:b.a2, b:b }); nb[b.a2].push({ to:b.a1, b:b }); });
+  /* every chordless ring of up to 8 atoms */
+  list.forEach(function(b0){
+    var path = [b0.a1], used = [b0], on = {};
+    on[b0.a1] = true;
+    (function walk(cur){
+      nb[cur].forEach(function(e){
+        if (e.b === b0 || on[e.to]) return;
+        /* a bond back to an earlier atom of the path would cut the ring in two */
+        var chord = nb[e.to].some(function(f){ return f.to !== cur && on[f.to] && !(e.to === b0.a2 && f.to === b0.a1); });
+        if (chord) return;
+        if (e.to === b0.a2){
+          var ids = path.concat(e.to), key = ids.slice().sort().join(" ");
+          if (ids.length > 2 && !seen[key]){ seen[key] = true; rings.push({ atoms:ids, bonds:used.concat(e.b) }); }
+          return;
+        }
+        if (path.length >= 7) return;
+        on[e.to] = true; path.push(e.to); used.push(e.b);
+        walk(e.to);
+        on[e.to] = false; path.pop(); used.pop();
+      });
+    })(b0.a1);
+  });
+  rings.forEach(function(r, i){
+    r.bonds.forEach(function(b){ (onBond[b.id] = onBond[b.id] || []).push(i); });
+    r.x = 0; r.y = 0;
+    r.atoms.forEach(function(id){ r.x += at[id].x/r.atoms.length; r.y += at[id].y/r.atoms.length; });
+    r.benzene = r.atoms.length === 6 && r.atoms.every(function(id){ return /^(C|N)(H\d*)?$/.test(at[id].el); }) &&
+      r.bonds.filter(function(b){ return b.order === 2; }).length === 3;
+  });
+  /* fused systems: rings joined through shared bonds */
+  var sys = rings.map(function(r, i){ return i; });
+  function find(i){ while (sys[i] !== i) i = sys[i] = sys[sys[i]]; return i; }
+  rings.forEach(function(r){ r.near = {}; });
+  Object.keys(onBond).forEach(function(k){
+    onBond[k].forEach(function(i){ onBond[k].forEach(function(j){ if (i !== j){ rings[i].near[j] = true; sys[find(i)] = find(j); } }); });
+  });
+  var mid = {};
+  rings.forEach(function(r, i){ var m = mid[find(i)] = mid[find(i)] || { x:0, y:0, n:0 }; m.x += r.x; m.y += r.y; m.n++; });
+  rings.forEach(function(r, i){ var m = mid[find(i)]; r.far = Math.round(Math.hypot(r.x - m.x/m.n, r.y - m.y/m.n)); r.deg = Object.keys(r.near).length; });
+  rings.filter(function(r){ return r.benzene; }).sort(function(p, q){
+    return p.deg - q.deg || q.far - p.far || Math.round(p.x - q.x) || p.y - q.y;
+  }).forEach(function(r){
+    var d = r.bonds.filter(function(b){ return b.order === 2; });
+    if (d.some(function(b){ return taken[b.id]; })) return;
+    d.forEach(function(b){ taken[b.id] = r; });
+  });
+  /* then whatever is still free goes to a benzene ring that has it */
+  rings.forEach(function(r){ if (r.benzene) r.bonds.forEach(function(b){ if (b.order === 2 && !taken[b.id]) taken[b.id] = r; }); });
+  Object.keys(taken).forEach(function(k){ if (onBond[k].length > 1) out[k] = { x:taken[k].x, y:taken[k].y }; });
+  return out;
+}
+var FUSED = {};
+function computeFusedSides(){ FUSED = fusedRingSides(atoms, bonds); }
+
 /* ---------------- ring templates ---------------- */
 var RING_TEMPLATES = {
   "ring-3": { n:3, hetero:{}, doubles:[] },
@@ -9149,7 +9295,10 @@ function molToDrawing(mol, at, o){
     mol.bonds.forEach(function(b){ var p = mol.atoms[b.a], q = mol.atoms[b.b]; bl += Math.hypot(p.x - q.x, p.y - q.y); nb++; });
     bl = nb ? bl/nb : 1.5; if (bl < 1e-3) bl = 1.5;
     pos = mol.atoms.map(function(a){ return { x: a.x / bl, y: a.y / bl }; });
-  } else pos = o.pos || handCoords(mol) || Chem.layoutBest(mol);
+  } else {
+    pos = o.pos || handCoords(mol) || Chem.layoutBest(mol);
+    Chem.tidyKekule(mol, pos);
+  }
   var cx = 0, cy = 0;
   pos.forEach(function(p){ cx += p.x; cy += p.y; });
   cx /= pos.length || 1; cy /= pos.length || 1;
@@ -10092,7 +10241,7 @@ function lineSvg(p, q, col, w){
 }
 function doublePlacement(b, a1, a2){
   if (b.dpos === "center") return { mode:"center" };
-  var ring = findSmallRingCentroid(b.a1, b.a2);
+  var ring = FUSED[b.id] || findSmallRingCentroid(b.a1, b.a2);
   var dx = a2.x - a1.x, dy = a2.y - a1.y, len = Math.hypot(dx, dy) || 1, px = -dy/len, py = dx/len;
   if (ring){
     var s = (ring.x - (a1.x + a2.x)/2)*px + (ring.y - (a1.y + a2.y)/2)*py;
@@ -10726,6 +10875,7 @@ function render(){
 function renderDrawing(){
   computeLabels();
   computeDeloc();
+  computeFusedSides();
   computePolyN();
   var h = renderOverlaysBelow();
   /* symmetry copies drawn faded on screen (exports draw them like the rest) */
@@ -10752,6 +10902,7 @@ function renderDrawing(){
 function buildCleanSvgString(onlyIds){
   computeLabels();
   computeDeloc();
+  computeFusedSides();
   computePolyN();
   var set = null;
   if (onlyIds){ set = {}; onlyIds.forEach(function(id){ set[id] = true; }); }
@@ -11141,6 +11292,7 @@ function templateThumb(it){
   try {
     var mol = Chem.parseSmiles(it.smiles);
     var pos = handCoords(mol) || Chem.layoutBest(mol);
+    Chem.tidyKekule(mol, pos);
     var bb = { x0:Infinity, y0:Infinity, x1:-Infinity, y1:-Infinity };
     pos.forEach(function(p){ bb.x0 = Math.min(bb.x0, p.x); bb.x1 = Math.max(bb.x1, p.x); bb.y0 = Math.min(bb.y0, p.y); bb.y1 = Math.max(bb.y1, p.y); });
     var w = Math.max(bb.x1 - bb.x0, 0.01), h = Math.max(bb.y1 - bb.y0, 0.01);
@@ -11149,11 +11301,13 @@ function templateThumb(it){
     var P = pos.map(function(p){ return { x:p.x*sc + ox, y:p.y*sc + oy }; });
     s = '<svg viewBox="0 0 94 74">';
     var cen = { x:0, y:0 }; P.forEach(function(p){ cen.x += p.x; cen.y += p.y; }); cen.x /= P.length; cen.y /= P.length;
-    mol.bonds.forEach(function(b){
+    var fused = fusedRingSides(mol.atoms.map(function(a, i){ return { id:i, el:a.el, x:P[i].x, y:P[i].y }; }),
+      mol.bonds.map(function(b, i){ return { id:i, a1:b.a, a2:b.b, order:b.order }; }));
+    mol.bonds.forEach(function(b, bi){
       var p = P[b.a], q = P[b.b], dx = q.x - p.x, dy = q.y - p.y, l = Math.hypot(dx, dy) || 1, nx = -dy/l, ny = dx/l;
       s += '<line x1="' + p.x.toFixed(1) + '" y1="' + p.y.toFixed(1) + '" x2="' + q.x.toFixed(1) + '" y2="' + q.y.toFixed(1) + '" stroke="var(--stroke)" stroke-width="1.1"/>';
       if (b.order >= 2){
-        var m = { x:(p.x + q.x)/2, y:(p.y + q.y)/2 }, sg = ((cen.x - m.x)*nx + (cen.y - m.y)*ny) >= 0 ? 1 : -1, o = 2*sg;
+        var m = { x:(p.x + q.x)/2, y:(p.y + q.y)/2 }, c = fused[bi] || cen, sg = ((c.x - m.x)*nx + (c.y - m.y)*ny) >= 0 ? 1 : -1, o = 2*sg;
         s += '<line x1="' + (p.x + dx*0.18 + nx*o).toFixed(1) + '" y1="' + (p.y + dy*0.18 + ny*o).toFixed(1) + '" x2="' + (q.x - dx*0.18 + nx*o).toFixed(1) + '" y2="' + (q.y - dy*0.18 + ny*o).toFixed(1) + '" stroke="var(--stroke)" stroke-width="1"/>';
       }
     });
@@ -14273,7 +14427,9 @@ function ulThumb(snap, smiles){
   var cen = { x:0, y:0 }; P.forEach(function(p){ cen.x += p.x/P.length; cen.y += p.y/P.length; });
   var s = '<svg viewBox="0 0 94 74">';
   function f(v){ return v.toFixed(1); }
-  snap.bonds.forEach(function(b){
+  var fused = fusedRingSides(P0.map(function(a, i){ return { id:i, el:a.el, x:P[i].x, y:P[i].y }; }),
+    snap.bonds.map(function(b, i){ return { id:i, a1:b.a, a2:b.b, order:b.order, hbond:b.hbond }; }));
+  snap.bonds.forEach(function(b, bi){
     var p = P[b.a], q = P[b.b];
     if (!p || !q) return;
     var dx = q.x - p.x, dy = q.y - p.y, l = Math.hypot(dx, dy) || 1, nx = -dy/l, ny = dx/l;
@@ -14283,7 +14439,7 @@ function ulThumb(snap, smiles){
     }
     s += '<line x1="' + f(p.x) + '" y1="' + f(p.y) + '" x2="' + f(q.x) + '" y2="' + f(q.y) + '" stroke="var(--stroke)" stroke-width="1.1"' + (b.stereo === "hash" ? ' stroke-dasharray="1.2 1.2"' : "") + '/>';
     if (b.order >= 2 || b.deloc){
-      var m = { x:(p.x + q.x)/2, y:(p.y + q.y)/2 }, sg = ((cen.x - m.x)*nx + (cen.y - m.y)*ny) >= 0 ? 1 : -1, o = 2*sg;
+      var m = { x:(p.x + q.x)/2, y:(p.y + q.y)/2 }, c = fused[bi] || cen, sg = ((c.x - m.x)*nx + (c.y - m.y)*ny) >= 0 ? 1 : -1, o = 2*sg;
       s += '<line x1="' + f(p.x + dx*0.18 + nx*o) + '" y1="' + f(p.y + dy*0.18 + ny*o) + '" x2="' + f(q.x - dx*0.18 + nx*o) + '" y2="' + f(q.y - dy*0.18 + ny*o) + '" stroke="var(--stroke)" stroke-width="1"' + (b.deloc ? ' stroke-dasharray="1.6 1.2"' : "") + '/>';
     }
   });
